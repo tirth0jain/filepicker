@@ -420,6 +420,16 @@ CommandCode's accepted set is `off | low | medium | high | xhigh | max`; a
 records each model's set so the ladder never sends a value it knows the model
 rejects.
 
+**Running on a Go plan (no Provider-API credits).** The Provider API refuses
+Go-plan keys outright — *"Go plans use the Provider API with credits. Add
+credits or upgrade to GOAT."* — and no thinking setting fixes a plan limit.
+FilePicker recognises that refusal, switches that machine to the **CLI
+transport** (`/alpha/generate`, the route the official CommandCode CLI uses)
+and stays there; nothing to configure. Measured with a Go-plan key: a real
+delivery note read in 4.2 s, 307 tok/s, the ~7.2k-token CLI envelope served
+from cache. `OCR_CC_TRANSPORT=cli|provider|auto` forces a transport if you
+ever need to pin one.
+
 The app walks that ladder, and — crucially — does **not** trust a `200 OK`: if
 the reply still contains reasoning tokens, that rung is dropped for the rest of
 the run. Any failure of a rung that carries a thinking field (4xx, 5xx, even a

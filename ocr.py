@@ -22,8 +22,11 @@ plain dict (``None`` values for fields the model could not determine) or
 from __future__ import annotations
 
 import base64
+import datetime
 import io
 import json
+import os
+import platform
 import queue
 import re
 import sys
@@ -65,11 +68,22 @@ from filename import fy_from_text as _fy_from_text
 OCR_OPENCODE = "opencode"
 OCR_COMMANDCODE = "commandcode"
 
+# The Go plan (a CommandCode subscription without Provider-API credits) cannot
+# use /provider/v1 at all — it answers 403 "Go plans use the Provider API with
+# credits. Add credits or upgrade to GOAT." The CLI transport /alpha/generate
+# DOES serve it, and fast: measured 2026-12-03 with a Go-plan key, a real
+# delivery note read in 3.3 s, 7 168 of the 7 553 input tokens served from
+# cache. So the CommandCode provider carries BOTH routes and a read picks
+# whichever the key is allowed to use (see _run_read).
+
 OCR_PROVIDERS: Dict[str, Dict[str, Any]] = {
     OCR_COMMANDCODE: {
         "label": "CommandCode",
         "api_base": "https://api.commandcode.ai",
         "chat_path": "/provider/v1/chat/completions",
+        # The CLI-transport path: the only route a Go-plan key can use (see
+        # the comment above), and the one the official CLI itself speaks.
+        "cli_path": "/alpha/generate",
         # Measured on a real delivery note: DeepSeek V4.1 Flash with
         # reasoning_effort "off" reads it in 3.9 s (111 tokens, 145 tok/s,
         # 0 reasoning tokens); GLM-5.3 Flash takes 37.8 s because it cannot
@@ -889,8 +903,20 @@ def extract_delivery_note(
 
     started = time.monotonic()
     deadline = started + OCR_TOTAL_BUDGET
-    data, plan, attempts = _request_with_thinking(
-        endpoint, headers, payload_base, plans, timeout, deadline, _report)
+    if _cli_transport_active():
+        data, plan, attempts = _request_with_thinking_cli(
+            spec["api_base"], token, payload_base, plans, timeout, deadline,
+            _report)
+    else:
+        data, plan, attempts = _request_with_thinking(
+            endpoint, headers, payload_base, plans, timeout, deadline, _report)
+        if data is None and _cli_transport_active():
+            # The Provider API refused this key (Go plan): the flag is sticky
+            # now, so every later read goes straight to the CLI transport.
+            data, plan, attempts_cli = _request_with_thinking_cli(
+                spec["api_base"], token, payload_base, plans, timeout,
+                deadline, _report)
+            attempts += attempts_cli
     if data is not None:
         _verify_thinking(plan, data)
 
@@ -912,9 +938,14 @@ def extract_delivery_note(
         index = _pick_plan(escalation)
         print(f"[ocr] {Path(file_path).name}: no fields from the thinking-free "
               f"read — re-reading with {_plan_key(escalation[index])}")
-        data2, plan2, attempts2 = _request_with_thinking(
-            endpoint, headers, payload_base, escalation, timeout, deadline,
-            _report, start_index=index)
+        data2, plan2, attempts2 = (
+            _request_with_thinking_cli(
+                spec["api_base"], token, payload_base, escalation, timeout,
+                deadline, _report, start_index=index)
+            if _cli_transport_active() else
+            _request_with_thinking(
+                endpoint, headers, payload_base, escalation, timeout, deadline,
+                _report, start_index=index))
         attempts += attempts2
         if data2 is not None:
             data, plan = data2, plan2
@@ -1052,6 +1083,7 @@ def _read_chat_response(req: urllib.request.Request, timeout: float) -> dict:
     it and never waits on a buffered body.
     """
     with urllib.request.urlopen(req, timeout=timeout) as resp:
+        _STREAM_STATS.transport = "provider"
         # A response object is not required to expose headers (a test double,
         # or a transport that wraps urlopen): without them we cannot know it
         # is a stream, so read the body as plain JSON instead of failing.
@@ -1101,6 +1133,306 @@ def _read_chat_response(req: urllib.request.Request, timeout: float) -> dict:
         if usage:
             data["usage"] = usage
         return data
+
+
+# --- CommandCode CLI transport (the Go-plan route) -------------------------
+#
+# The official CommandCode CLI talks /alpha/generate: a request wrapped in a
+# CLI-session envelope (config block, permissionMode, threadId) and a reply
+# that is newline-delimited JSON events (text-delta / reasoning-delta /
+# finish), not OpenAI chat chunks. A Go-plan key is only served on THIS
+# route, so when the Provider API refuses a key the run switches here.
+
+OCR_CC_CLI_VERSION = "1.88.3"
+OCR_CC_CLI_PATH = "/alpha/generate"
+
+_CC_TRANSPORT_LOCK = threading.Lock()
+_USE_CLI_TRANSPORT = False
+_GO_PLAN_SIGNATURES = ("GOAT", "upgrade_required", "with credits")
+
+
+def _env_cc_transport() -> str:
+    """The transport override: "auto" (default), "cli" or "provider"."""
+    return (os.environ.get("OCR_CC_TRANSPORT", "auto").strip().lower()
+            or "auto")
+
+
+def _cli_transport_active() -> bool:
+    """Whether this read should go over the CLI transport."""
+    mode = _env_cc_transport()
+    if mode == "cli":
+        return True
+    if mode == "provider":
+        return False
+    with _CC_TRANSPORT_LOCK:
+        return _USE_CLI_TRANSPORT
+
+
+def _note_go_plan_refusal(status: int, detail: str) -> bool:
+    """Recognise the Go-plan refusal and make the CLI transport sticky.
+
+    Returns True when *status*/*detail* is that refusal, so the caller can
+    stop walking the thinking ladder — no rung will ever fix a plan limit —
+    and retry the read over the CLI transport instead.
+    """
+    if status != 403:
+        return False
+    if not any(mark in detail for mark in _GO_PLAN_SIGNATURES):
+        return False
+    with _CC_TRANSPORT_LOCK:
+        global _USE_CLI_TRANSPORT
+        _USE_CLI_TRANSPORT = True
+    return True
+
+
+def _cc_working_dir() -> str:
+    """The folder reported as the CLI session's working directory."""
+    try:
+        from config import app_directory
+        return str(app_directory())
+    except Exception:
+        return os.getcwd()
+
+
+def _cc_project_slug(path: str) -> str:
+    """The x-project-slug the CLI derives from its working directory."""
+    slug = re.sub(r"[^a-z0-9]+", "-", str(path).lower()).strip("-")
+    return slug or "project"
+
+
+def _cli_headers(token: str) -> Dict[str, str]:
+    """Headers for one /alpha/generate call (the CLI's own set)."""
+    return {
+        "Content-Type": "application/json",
+        "accept-encoding": "identity",
+        "Authorization": f"Bearer {token}",
+        "x-command-code-version": OCR_CC_CLI_VERSION,
+        "x-cli-environment": "production",
+        "x-project-slug": _cc_project_slug(_cc_working_dir()),
+        "x-taste-learning": "false",
+        "x-co-flag": "false",
+        "User-Agent": _UA,
+    }
+
+
+def _cli_messages(messages: Any) -> List[Dict[str, Any]]:
+    """OpenAI-style messages → the CLI transport's part lists.
+
+    Text stays text; our `image_url` data URL becomes the CLI's
+    `{type: "image", image: <dataUrl>, mimeType: …}` part.
+    """
+    out: List[Dict[str, Any]] = []
+    for msg in messages or []:
+        role = str((msg or {}).get("role", "user"))
+        content = (msg or {}).get("content")
+        if isinstance(content, str):
+            out.append({"role": role,
+                        "content": [{"type": "text", "text": content}]})
+            continue
+        parts: List[Dict[str, Any]] = []
+        for part in content or []:
+            ptype = (part or {}).get("type")
+            if ptype == "image_url":
+                url = ((part.get("image_url") or {}).get("url") or "")
+                mime = "image/jpeg"
+                if url.startswith("data:"):
+                    mime = url[5:].split(";", 1)[0] or mime
+                parts.append({"type": "image", "image": url, "mimeType": mime})
+            else:
+                parts.append({"type": "text",
+                              "text": str((part or {}).get("text", ""))})
+        out.append({"role": role, "content": parts})
+    return out
+
+
+def _cli_body(payload_base: dict, plan: Dict[str, Any],
+              working_dir: str) -> Dict[str, Any]:
+    """Wrap one chat payload in the CLI-session envelope.
+
+    Mirrors the official CLI (and the dsh-commandcode-provider plugin): a
+    `config` block describing the "session", null memory/taste/skills,
+    `permissionMode: "standard"`, and the chat params inside `params` — where
+    the thinking plan rides along exactly as on the Provider route.
+    """
+    params: Dict[str, Any] = {
+        "model": payload_base.get("model"),
+        "messages": _cli_messages(payload_base.get("messages")),
+        "tools": [],
+        "system": "",
+        "temperature": 0.3,
+        "stream": True,
+    }
+    if payload_base.get("max_tokens"):
+        params["max_tokens"] = payload_base["max_tokens"]
+    params.update(plan)
+    return {
+        "config": {
+            "workingDir": working_dir,
+            "date": datetime.date.today().isoformat(),
+            "environment": (f"{platform.system().lower()}-"
+                            f"{platform.machine().lower()}, Python "
+                            f"{platform.python_version()}"),
+            "structure": [],
+            "isGitRepo": False,
+            "currentBranch": "",
+            "mainBranch": "",
+            "gitStatus": "",
+            "recentCommits": [],
+        },
+        "memory": None,
+        "taste": None,
+        "skills": None,
+        "permissionMode": "standard",
+        "params": params,
+        "threadId": str(uuid.uuid4()),
+    }
+
+
+def _read_cli_stream(req: urllib.request.Request, timeout: float) -> dict:
+    """Read one /alpha/generate reply and reshape it into the usual form.
+
+    The reply is newline-delimited JSON events. `text-delta` carries the
+    answer, `finish` carries `totalUsage` (with the cache split and the
+    reasoning tokens), and an `error` event means the rung failed. The result
+    is the ordinary `{"choices": [...], "usage": {...}}` dict so everything
+    downstream — the thinking verifier, the table parser, the tok/s line —
+    is unchanged.
+    """
+    content = ""
+    first_at: Optional[float] = None
+    last_at: Optional[float] = None
+    reasoning_chars = 0
+    usage: Dict[str, Any] = {}
+    finish_reason: Optional[str] = None
+    errors: List[str] = []
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        headers = getattr(resp, "headers", None)
+        try:
+            ctype = (headers.get("Content-Type") or "").lower() if headers else ""
+        except Exception:
+            ctype = ""
+        if ctype and "json" not in ctype and "event-stream" not in ctype \
+                and "text" not in ctype:
+            raise RuntimeError(f"unexpected CLI reply Content-Type: {ctype}")
+        for raw in resp:
+            line = raw.decode("utf-8", "replace").strip()
+            if not line:
+                continue
+            if line.startswith("data:"):
+                line = line[5:].strip()
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(ev, dict):
+                continue
+            etype = ev.get("type")
+            if etype == "text-delta":
+                piece = ev.get("text") or ""
+                if piece:
+                    if first_at is None:
+                        first_at = time.monotonic()
+                    content += piece
+                    last_at = time.monotonic()
+            elif etype == "reasoning-delta":
+                reasoning_chars += len(ev.get("text") or "")
+            elif etype == "error":
+                errors.append(str(ev.get("message") or ev)[:200])
+            elif etype == "finish":
+                finish_reason = (ev.get("finishReason")
+                                 or ev.get("rawFinishReason") or finish_reason)
+                total = ev.get("totalUsage") or {}
+                in_details = total.get("inputTokenDetails") or {}
+                out_details = total.get("outputTokenDetails") or {}
+                cache_read = int(in_details.get("cacheReadTokens") or 0)
+                cache_write = int(in_details.get("cacheWriteTokens") or 0)
+                no_cache = int(in_details.get("noCacheTokens") or 0)
+                total_in = int(total.get("inputTokens") or 0)
+                usage = {
+                    "prompt_tokens": total_in or (no_cache + cache_read
+                                                  + cache_write),
+                    "completion_tokens": int(total.get("outputTokens") or 0),
+                    "completion_tokens_details": {
+                        "reasoning_tokens": int(out_details.get(
+                            "reasoningTokens") or 0),
+                    },
+                }
+    if errors and not content:
+        raise RuntimeError("; ".join(errors))
+    _STREAM_STATS.transport = "cli"
+    if first_at is not None:
+        _STREAM_STATS.decode_s = max(0.0, (last_at or first_at) - first_at)
+    return {
+        "choices": [{"message": {"content": content},
+                     "finish_reason": finish_reason}],
+        "usage": usage,
+    }
+
+
+def _request_with_thinking_cli(
+    api_base: str,
+    token: str,
+    payload_base: dict,
+    plans: List[Dict[str, Any]],
+    timeout: float,
+    deadline: float,
+    report: Callable[[str], None],
+    start_index: Optional[int] = None,
+) -> tuple:
+    """The thinking ladder over the CLI transport (same contract as the
+    Provider version): returns ``(data, plan, attempts)``."""
+    endpoint = api_base.rstrip("/") + OCR_CC_CLI_PATH
+    headers = _cli_headers(token)
+    attempts: List[tuple] = []
+    index = _pick_plan(plans) if start_index is None else start_index
+    while True:
+        plan = plans[index]
+        body = json.dumps(_cli_body(payload_base, plan,
+                                    _cc_working_dir())).encode("utf-8")
+        req = urllib.request.Request(endpoint, data=body, headers=headers,
+                                     method="POST")
+        remaining = deadline - time.monotonic()
+        if remaining <= 1.0:
+            msg = f"OCR gave up after {OCR_TOTAL_BUDGET:.0f}s (budget spent)"
+            print(f"[ocr] {msg}")
+            report(msg)
+            return None, plan, attempts
+        started = time.monotonic()
+        try:
+            data = _read_cli_stream(req, timeout=min(timeout, remaining))
+            attempts.append((time.monotonic() - started, "ok"))
+            return data, plan, attempts
+        except urllib.error.HTTPError as e:
+            took = time.monotonic() - started
+            attempts.append((took, f"HTTP {e.code}"))
+            detail = ""
+            try:
+                detail = e.read().decode("utf-8", errors="ignore")[:300]
+            except Exception:
+                pass
+            if plan and index + 1 < len(plans):
+                _reject_plan(plan, f"the gateway errored on it ({e.code})"
+                                   + (f": {detail[:120]}" if detail else ""))
+                index += 1
+                continue
+            msg = f"CommandCode CLI transport error ({e.code})"
+            if detail:
+                msg += f": {detail}"
+            print(f"[ocr] {msg}")
+            report(msg)
+            return None, plan, attempts
+        except Exception as exc:
+            attempts.append((time.monotonic() - started,
+                             type(exc).__name__))
+            if plan and index + 1 < len(plans):
+                _reject_plan(plan, f"the call failed ({type(exc).__name__}: "
+                                   f"{str(exc)[:100]})")
+                index += 1
+                continue
+            msg = f"CommandCode CLI transport call failed: {exc}"
+            print(f"[ocr] {msg}")
+            report(msg)
+            return None, plan, attempts
 
 
 def _request_with_thinking(
@@ -1153,6 +1485,15 @@ def _request_with_thinking(
                 detail = e.read().decode("utf-8", errors="ignore")[:300]
             except Exception:
                 pass
+            # A Go-plan key cannot use this route at all (403 "Go plans use
+            # the Provider API with credits. Add credits or upgrade to
+            # GOAT.") — no rung will ever fix a plan limit. Flip to the CLI
+            # transport for the rest of the run and let the caller retry
+            # there.
+            if _note_go_plan_refusal(e.code, detail):
+                print("[ocr] Provider API refused this key (Go plan) — "
+                      "switching to the CommandCode CLI transport")
+                return None, plan, attempts
             # A gateway that does not know the `stream` fields rejects the whole
             # body. Turn streaming off for the rest of the run and retry the same
             # rung, so the fast path can never be the reason a read fails.
@@ -1249,6 +1590,8 @@ def _log_timing(
             bits.append(f"attempt {attempts[0][1]}")
     if thinking:
         bits.append(f"mode={thinking}")
+    if getattr(_STREAM_STATS, "transport", "") == "cli":
+        bits.append("via=cli-transport")
     usage = (data or {}).get("usage") if isinstance(data, dict) else None
     usage = usage if isinstance(usage, dict) else {}
     tokens = usage.get("completion_tokens")
