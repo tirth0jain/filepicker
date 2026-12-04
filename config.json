@@ -351,7 +351,6 @@
       "Acme Ozone T-2 (Bellavista)",
       "Lodha Olp Level 33,34 &37",
       "Lodha Matunga T-9 & 10",
-      "Lodha Amrut Tara",
       "Lodha Kandivali (SOSF)"
     ],
     "Agile Real Estate Pvt Ltd": [
@@ -445,7 +444,8 @@
     "l& t Elixir Reserve": "Elixir Reserve",
     "Raheja Solaris (Tower-A)": "Raheja Solaris",
     "Raheja Solaris (Tower-B)": "Raheja Solaris",
-    "Monte South T-8 (External & Internal)": "Monte South -TB"
+    "Monte South T-8 (External & Internal)": "Monte South -TB",
+    "Lodha Amrut Tara": "LODHA - AMRUT TARA SALES TOWER Versova"
   },
   "material_aliases": {
     "consumable goods": "Consumables",
