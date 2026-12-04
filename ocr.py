@@ -29,7 +29,10 @@ import os
 import platform
 import queue
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -67,6 +70,10 @@ from filename import fy_from_text as _fy_from_text
 #   opencode     opencode.ai/zen/go/v1 — the previous default.
 OCR_OPENCODE = "opencode"
 OCR_COMMANDCODE = "commandcode"
+# claude — the SIGNED-IN Claude Code CLI (a Claude subscription, not an API
+# key). Auth lives in the CLI's own sign-in, so this provider has no key file
+# and no env var: if `claude` is installed and logged in, it works.
+OCR_CLAUDE = "claude"
 
 # The Go plan (a CommandCode subscription without Provider-API credits) cannot
 # use /provider/v1 at all — it answers 403 "Go plans use the Provider API with
@@ -114,6 +121,27 @@ OCR_PROVIDERS: Dict[str, Dict[str, Any]] = {
             {"id": "deepseek/deepseek-v4-flash-vision-exp",
              "label": "DeepSeek V4 Flash Vision (exp)", "vision": True,
              "efforts": ["off", "low", "medium", "high", "xhigh", "max"]},
+        ],
+    },
+    # claude — NOT an HTTP endpoint: the read shells out to the signed-in
+    # Claude Code CLI (`claude -p`, see _extract_via_claude_cli). The empty
+    # key chain is deliberate — auth is the CLI's own sign-in, and a key file
+    # here would be meaningless.
+    OCR_CLAUDE: {
+        "label": "Claude Code",
+        "api_base": "",
+        "chat_path": "",
+        "default_model": "claude-haiku",
+        "session_header": False,
+        "needs_token": False,
+        "transport": "claude-cli",
+        "token_env": (),
+        "token_file": "",
+        "models": [
+            # `cli_model` is what the CLI itself accepts: "haiku" is its
+            # built-in alias for the current Haiku.
+            {"id": "claude-haiku", "label": "Claude Haiku",
+             "vision": True, "efforts": ["off"], "cli_model": "haiku"},
         ],
     },
     OCR_OPENCODE: {
@@ -819,6 +847,131 @@ def parse_table_response(content: str) -> Dict[str, Optional[str]]:
     return result
 
 
+# --- Claude Code CLI transport (signed-in subscription) --------------------
+
+def _claude_cli_path() -> Optional[str]:
+    """The `claude` executable, or None when Claude Code is not installed."""
+    return shutil.which("claude")
+
+
+def _claude_command(exe: str, args: List[str]) -> List[str]:
+    """How to launch the CLI on this OS (npm ships a .cmd wrapper on Windows,
+    which CreateProcess refuses to run directly)."""
+    if exe.lower().endswith((".cmd", ".bat")):
+        return ["cmd", "/c", exe, *args]
+    return [exe, *args]
+
+
+def _claude_image_file(data_url: str) -> Optional[Path]:
+    """Write the rendered page to a temp file the CLI can attach via @path."""
+    try:
+        head, _, b64 = data_url.partition(",")
+        if not b64:
+            return None
+        mime = head[5:].split(";", 1)[0] if head.startswith("data:") else ""
+        suffix = ".png" if "png" in mime else ".jpg"
+        fd = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
+        try:
+            fd.write(base64.b64decode(b64))
+        finally:
+            fd.close()
+        return Path(fd.name)
+    except Exception:
+        return None
+
+
+def _extract_via_claude_cli(
+    file_path,
+    data_url: str,
+    model: str,
+    timeout: float,
+    render_s: float,
+    on_error: Optional[Callable[[str], None]],
+    provider: str,
+) -> Optional[Dict[str, Optional[str]]]:
+    """One read through the signed-in Claude Code CLI. Never raises.
+
+    The page is attached as a file (`@path`), so the CLI sends it to the model
+    in the same call — no agent loop, no tools. Auth is the CLI's own sign-in;
+    a missing CLI or a logged-out CLI is reported so the user knows exactly
+    what to do.
+    """
+    started = time.monotonic()
+    deadline = started + OCR_TOTAL_BUDGET
+
+    def fail(msg: str) -> None:
+        print(f"[ocr] {msg}")
+        if on_error is not None:
+            try:
+                on_error(msg)
+            except Exception:
+                pass
+        return None
+
+    spec = provider_spec(provider)
+    entry = model_spec(model, provider) or {}
+    cli_model = str(entry.get("cli_model") or model)
+    exe = _claude_cli_path()
+    if not exe:
+        return fail("claude CLI not found — install Claude Code, then run "
+                    "`claude` once and sign in")
+    image_path = _claude_image_file(data_url)
+    if image_path is None:
+        return fail("could not write the rendered page for the claude CLI")
+    try:
+        prompt = (f"{OCR_PROMPT}\n\nThe scanned delivery note is attached as "
+                  f"an image file: @{image_path}")
+        args = ["-p", prompt, "--model", cli_model, "--output-format", "json"]
+        cmd = _claude_command(exe, args)
+        remaining = max(5.0, deadline - time.monotonic())
+        try:
+            proc = subprocess.run(cmd, capture_output=True,
+                                  timeout=min(timeout, remaining))
+        except subprocess.TimeoutExpired:
+            return fail(f"claude CLI timed out after {min(timeout, remaining):.0f}s")
+        except OSError as exc:
+            return fail(f"claude CLI could not be launched: {exc}")
+        stderr = (proc.stderr or b"").decode("utf-8", "replace")
+        stdout = (proc.stdout or b"").decode("utf-8", "replace")
+        if proc.returncode != 0:
+            low = stderr.lower()
+            if ("not logged in" in low or "logged out" in low
+                    or "/login" in low or "please run /login" in low):
+                return fail("claude CLI is not signed in — run `claude` once "
+                            "and sign in (subscription, no API key needed)")
+            return fail(f"claude CLI failed ({proc.returncode}): "
+                        f"{(stderr or stdout)[:200]}")
+        try:
+            payload = json.loads(stdout)
+        except ValueError:
+            return fail("claude CLI returned an unparseable reply")
+        if payload.get("is_error"):
+            return fail(f"claude CLI error: {str(payload.get('result'))[:200]}")
+        content = str(payload.get("result") or "")
+        result = parse_table_response(content)
+        usage = payload.get("usage") or {}
+        data = {
+            "choices": [{"message": {"content": content},
+                         "finish_reason": "stop"}],
+            "usage": {
+                "prompt_tokens": int(usage.get("input_tokens") or 0),
+                "completion_tokens": int(usage.get("output_tokens") or 0),
+                "completion_tokens_details": {"reasoning_tokens": 0},
+            },
+        }
+        _log_timing(file_path, time.monotonic() - started, data, "claude-cli",
+                    render_s, None, len(data_url))
+        if not any(result.values()):
+            print("[ocr] model returned no fields (its table is in the log "
+                  "above — check the model/prompt)")
+        return result
+    finally:
+        try:
+            image_path.unlink()
+        except Exception:
+            pass
+
+
 def extract_delivery_note(
     file_path,
     token: str,
@@ -871,6 +1024,11 @@ def extract_delivery_note(
         return None
 
     spec = provider_spec(provider)
+    if spec.get("transport") == "claude-cli":
+        # The signed-in Claude Code CLI is not an HTTP endpoint: hand the
+        # rendered page straight to the subprocess transport.
+        return _extract_via_claude_cli(file_path, data_url, model, timeout,
+                                       render_s, on_error, provider)
     endpoint = (api_base or spec["api_base"]).rstrip("/") + spec["chat_path"]
     headers = {
         "Authorization": f"Bearer {token}",
@@ -1679,8 +1837,11 @@ class OcrPool:
 
     @property
     def available(self) -> bool:
-        """True when an API key is present so OCR can actually run."""
-        return bool(self._token)
+        """True when OCR can actually run: an API key, or a provider that
+        authenticates by itself (the signed-in Claude Code CLI needs none)."""
+        if self._token:
+            return True
+        return not provider_spec(self._provider).get("needs_token", True)
 
     def _key(self, file_path) -> str:
         """Cache key for *file_path*: the resolved path PLUS the file's identity.

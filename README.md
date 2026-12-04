@@ -284,6 +284,7 @@ model on another provider switches the key file with it. What is on offer:
 | Provider | Models |
 | --- | --- |
 | CommandCode (default) | DeepSeek V4.1 Flash · V4 Pro · V4 Flash Vision (exp) |
+| Claude Code (signed in) | Claude Haiku |
 | OpenCode Go | DeepSeek V4.1 Flash · V4 Flash · V4 Pro |
 
 `ocr_thinking` is the speed knob (`"off"` is the default and the fastest —
@@ -429,6 +430,15 @@ and stays there; nothing to configure. Measured with a Go-plan key: a real
 delivery note read in 4.2 s, 307 tok/s, the ~7.2k-token CLI envelope served
 from cache. `OCR_CC_TRANSPORT=cli|provider|auto` forces a transport if you
 ever need to pin one.
+
+**Using a Claude subscription instead (signed-in Claude Code).** FilePicker
+can also read through the Claude Code CLI itself — **no API key and no key
+file**: install Claude Code, run `claude` once and sign in (the browser flow,
+once per PC), then pick **Claude Haiku (Claude Code)** in the tray. The
+rendered page is attached to a single `claude -p` call on your subscription.
+If the CLI is missing or logged out, the log says exactly that ("claude CLI
+not found…" / "claude CLI is not signed in — run `claude` once and sign in").
+Switching to it — and back to CommandCode — is one tray click, per person.
 
 The app walks that ladder, and — crucially — does **not** trust a `200 OK`: if
 the reply still contains reasoning tokens, that rung is dropped for the rest of
