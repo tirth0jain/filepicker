@@ -440,6 +440,13 @@ If the CLI is missing or logged out, the log says exactly that ("claude CLI
 not found…" / "claude CLI is not signed in — run `claude` once and sign in").
 Switching to it — and back to CommandCode — is one tray click, per person.
 
+Both setup steps are scripted: run **`install_claude_code.bat`** (Windows) or
+**`install_claude_code.sh`** (macOS/Linux) from the app folder. It installs
+Claude Code if missing, walks the sign-in — the password is typed only on
+Anthropic's page in the browser; the script asks for the account email for
+reference and never sees the password — and finishes with a one-line Haiku
+test read so you know the subscription path works before switching the tray.
+
 The app walks that ladder, and — crucially — does **not** trust a `200 OK`: if
 the reply still contains reasoning tokens, that rung is dropped for the rest of
 the run. Any failure of a rung that carries a thinking field (4xx, 5xx, even a
