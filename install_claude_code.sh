@@ -8,8 +8,9 @@
 #  browser. This script asks for the account email for reference,
 #  never for the password, and stores nothing.
 #
-#  Re-run safe: once the CLI is installed (even off-PATH), the
-#  install step is skipped.
+#  Re-run safe: the CLI is looked up on PATH and in every folder
+#  the installers use; if you have it somewhere else, the script
+#  ASKS for its path before installing anything.
 #
 #  Usage:  ./install_claude_code.sh
 # ================================================================
@@ -27,15 +28,17 @@ echo "The password is typed ONLY on Anthropic's sign-in page in your browser."
 echo "This script never sees or stores it."
 echo
 
-# --- resolve the CLI: PATH first, then the installer folders ---
+# --- resolve the CLI: PATH, then every folder an installer uses ---
 find_claude() {
     if command -v claude >/dev/null 2>&1; then
         command -v claude
         return 0
     fi
     for p in "$HOME/.local/bin/claude" "$HOME/.local/bin/claude.exe" \
-             "$HOME/.claude/local/claude" "/usr/local/bin/claude" \
-             "$HOME/.npm-global/bin/claude"; do
+             "$HOME/.claude/local/claude" "$HOME/.claude/local/claude.exe" \
+             "/usr/local/bin/claude" \
+             "$HOME/.npm-global/bin/claude" \
+             "$HOME/AppData/Roaming/npm/claude.cmd"; do
         if [ -x "$p" ]; then
             echo "$p"
             return 0
@@ -46,7 +49,27 @@ find_claude() {
 
 CLAUDE_EXE="$(find_claude || true)"
 if [ -z "$CLAUDE_EXE" ]; then
-    echo "Claude Code is not installed yet. Installing..."
+    echo "Claude Code was not found on PATH or in the usual folders:"
+    echo "  ~/.local/bin, ~/.claude/local, /usr/local/bin, the npm bin."
+    echo
+    echo "If it IS installed somewhere else, type the FULL path to the claude"
+    echo "binary now and press Enter. If you only use Claude Code inside VS"
+    echo "Code, the command-line CLI still needs installing - press Enter."
+    echo
+    read -r -p "Full path to claude, or Enter to install now: " GIVEN
+    if [ -n "${GIVEN:-}" ]; then
+        if [ -d "$GIVEN" ] && [ -x "$GIVEN/claude" ]; then
+            GIVEN="$GIVEN/claude"
+        fi
+        if [ -x "$GIVEN" ]; then
+            CLAUDE_EXE="$GIVEN"
+            echo "Using the copy you pointed at: $CLAUDE_EXE"
+        fi
+    fi
+fi
+
+if [ -z "$CLAUDE_EXE" ]; then
+    echo "Installing the native build..."
     if command -v curl >/dev/null 2>&1; then
         curl -fsSL https://claude.ai/install.sh | bash
     elif command -v npm >/dev/null 2>&1; then

@@ -11,8 +11,9 @@ rem  The password is typed ONLY on Anthropic's sign-in page in the
 rem  browser. This script asks for the account email for reference,
 rem  never for the password, and stores nothing.
 rem
-rem  Re-run safe: once the CLI is installed (even off-PATH), the
-rem  install step is skipped.
+rem  Re-run safe: the CLI is looked up on PATH and in every folder
+rem  the installers use; if you have it somewhere else, the script
+rem  ASKS for its path before installing anything.
 rem ================================================================
 
 echo ============================================
@@ -30,7 +31,7 @@ echo.
 
 goto main
 
-rem --- resolve %CLAUDE_EXE%: PATH first, then the installer folders ---
+rem --- resolve %CLAUDE_EXE%: PATH, then every folder an installer uses ---
 :resolve
 set "CLAUDE_EXE="
 for /f "delims=" %%p in ('where claude 2^>nul') do if not defined CLAUDE_EXE set "CLAUDE_EXE=%%p"
@@ -39,7 +40,15 @@ if exist "%USERPROFILE%\.local\bin\claude.exe" set "CLAUDE_EXE=%USERPROFILE%\.lo
 if defined CLAUDE_EXE goto :eof
 if exist "%APPDATA%\npm\claude.cmd" set "CLAUDE_EXE=%APPDATA%\npm\claude.cmd"
 if defined CLAUDE_EXE goto :eof
+if exist "%USERPROFILE%\.claude\local\claude.exe" set "CLAUDE_EXE=%USERPROFILE%\.claude\local\claude.exe"
+if defined CLAUDE_EXE goto :eof
 if exist "%LOCALAPPDATA%\Programs\claude\claude.exe" set "CLAUDE_EXE=%LOCALAPPDATA%\Programs\claude\claude.exe"
+if defined CLAUDE_EXE goto :eof
+if exist "%LOCALAPPDATA%\Programs\claude-code\claude.exe" set "CLAUDE_EXE=%LOCALAPPDATA%\Programs\claude-code\claude.exe"
+if defined CLAUDE_EXE goto :eof
+if exist "%LOCALAPPDATA%\AnthropicClaude\claude.exe" set "CLAUDE_EXE=%LOCALAPPDATA%\AnthropicClaude\claude.exe"
+if defined CLAUDE_EXE goto :eof
+if exist "%LOCALAPPDATA%\Microsoft\WinGet\Links\claude.exe" set "CLAUDE_EXE=%LOCALAPPDATA%\Microsoft\WinGet\Links\claude.exe"
 goto :eof
 
 rem --- how to invoke it: npm's .cmd needs `call`, an exe does not ---
@@ -52,7 +61,32 @@ goto :eof
 call :resolve
 if defined CLAUDE_EXE goto have_cli
 
-echo Claude Code is not installed yet. Installing the native build...
+echo Claude Code was not found on PATH or in the usual folders:
+echo   %%USERPROFILE%%\.local\bin, %%APPDATA%%\npm, %%USERPROFILE%%\.claude\local,
+echo   %%LOCALAPPDATA%%\Programs, %%LOCALAPPDATA%%\AnthropicClaude, WinGet Links.
+echo.
+echo If it IS installed somewhere else, type the FULL path to claude.exe
+echo or claude.cmd and press Enter. You can also give the FOLDER it sits in.
+echo.
+echo If you only use Claude Code inside VS Code, the command-line CLI still
+echo needs installing - just press Enter and this script will install it.
+echo.
+set "GIVEN="
+set /p GIVEN=Full path to claude, or Enter to install now: 
+if not defined GIVEN goto do_install
+set "GIVEN=%GIVEN:"=%"
+if "%GIVEN:~-1%"=="\" set "GIVEN=%GIVEN:~0,-1%"
+if exist "%GIVEN%\claude.exe" set "GIVEN=%GIVEN%\claude.exe"
+if exist "%GIVEN%\claude.cmd" set "GIVEN=%GIVEN%\claude.cmd"
+if exist "%GIVEN%" (
+    set "CLAUDE_EXE=%GIVEN%"
+    echo Using the copy you pointed at: %CLAUDE_EXE%
+    goto have_cli
+)
+echo That path does not exist - installing instead.
+
+:do_install
+echo Installing the native build...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"
 call :resolve
 if defined CLAUDE_EXE goto have_cli
