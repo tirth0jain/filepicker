@@ -65,7 +65,41 @@ _PRESERVE_FILES = {
     _INSTALLED_TAG_FILE,
     "github_token.txt",
     "opencode_token.txt",
+    "commandcode_token.txt",
 }
+
+# Folders next to the app that hold the user's own data, not the build.
+# ``backups/`` and ``changes/`` are the config-safety snapshots/journal (see
+# config.py), and ``users/`` is the shared-install colleague registry; an
+# update that pruned them would destroy the only local history of a bad save.
+_PRESERVE_DIRS = ("backups", "changes", "users")
+
+# Token files people drop in the app folder under any of the names OCR
+# accepts (see config._ocr_token_files). A missed name here is silent data
+# loss: the update deletes the file and OCR reports "no API key found" until
+# somebody notices days later — which is exactly what happened when only
+# ``opencode_token.txt`` was listed and the key lived in
+# ``commandcode_token.txt``.
+_TOKEN_FILE_SUFFIXES = ("_token.txt", "_api_key.txt", "_key.txt")
+_GENERIC_TOKEN_FILES = ("api_key.txt", "apikey.txt", "key.txt")
+
+
+def _is_preserved(rel) -> bool:
+    """True when *rel* (a path relative to the app folder) is user data.
+
+    Covers the explicit list, every token-file spelling OCR reads, and the
+    data folders — anything else in the build folder may be pruned.
+    """
+    name = rel.name
+    if name in _PRESERVE_FILES:
+        return True
+    low = name.lower()
+    if low in _GENERIC_TOKEN_FILES or low.endswith(_TOKEN_FILE_SUFFIXES):
+        return True
+    parts = rel.parts
+    if parts and parts[0].lower() in _PRESERVE_DIRS:
+        return True
+    return False
 
 
 def _is_frozen() -> bool:
@@ -350,7 +384,7 @@ def resume_pending_update(app_dir: Path) -> Optional[str]:
                 if not src.is_file():
                     continue
                 rel = src.relative_to(staging)
-                if rel.name in _PRESERVE_FILES:
+                if _is_preserved(rel):
                     continue
                 dst = app_dir / rel
                 try:
@@ -411,10 +445,16 @@ def _write_batch_and_launch(
         # overwrites the user's data — but only if the user already has them.
         # On a fresh install (no config.json yet) we *do* want to copy the
         # shipped config.
-        for name in _PRESERVE_FILES:
+        for name in list(_PRESERVE_FILES) + list(_GENERIC_TOKEN_FILES):
             try:
                 if (app_dir / name).exists():
                     (new_dir / name).unlink(missing_ok=True)
+            except OSError:
+                pass
+        for folder in _PRESERVE_DIRS:
+            try:
+                if (app_dir / folder).is_dir():
+                    shutil.rmtree(new_dir / folder, ignore_errors=True)
             except OSError:
                 pass
 
@@ -626,7 +666,7 @@ def _prune_stale_files(app_dir: Path, new_files: set) -> None:
                 rel = existing.relative_to(app_dir)
             except ValueError:
                 continue
-            if rel.name in _PRESERVE_FILES or rel.name == _PENDING_UPDATE_FILE:
+            if _is_preserved(rel) or rel.name == _PENDING_UPDATE_FILE:
                 continue
             if ".old" in str(rel):
                 continue
@@ -791,7 +831,7 @@ def install_update(update: dict, staged_zip: Path) -> bool:
         if not src.is_file():
             continue
         rel = src.relative_to(new_dir)
-        if rel.name in _PRESERVE_FILES:
+        if _is_preserved(rel):
             continue
         dst = app_dir / rel
         try:

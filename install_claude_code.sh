@@ -30,6 +30,20 @@ echo
 
 # --- resolve the CLI: PATH, then every folder an installer uses ---
 find_claude() {
+    # 1. an explicit path always wins (file OR the folder holding it)
+    for env_key in FILEPICKER_CLAUDE_PATH CLAUDE_CLI_PATH CLAUDE_PATH; do
+        eval "given=\${$env_key:-}"
+        [ -n "$given" ] || continue
+        if [ -d "$given" ]; then
+            for leaf in claude claude.exe; do
+                if [ -x "$given/$leaf" ]; then echo "$given/$leaf"; return 0; fi
+            done
+        elif [ -x "$given" ]; then
+            echo "$given"
+            return 0
+        fi
+    done
+    # 2. PATH
     if command -v claude >/dev/null 2>&1; then
         command -v claude
         return 0

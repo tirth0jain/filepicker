@@ -849,34 +849,77 @@ def parse_table_response(content: str) -> Dict[str, Optional[str]]:
 
 # --- Claude Code CLI transport (signed-in subscription) --------------------
 
-def _claude_cli_path() -> Optional[str]:
+# Where the Claude Code installers put the CLI (and the places Windows
+# users end up with it when the extension installed it for them). Kept as a
+# module constant so the log line can print exactly where we looked.
+_CLAUDE_SEARCH_HINTS = (
+    ("env", ("FILEPICKER_CLAUDE_PATH", "CLAUDE_CLI_PATH", "CLAUDE_PATH")),
+    ("path", ()),
+    ("~", (".local/bin/claude", ".local/bin/claude.exe",
+           ".claude/local/claude", ".claude/local/claude.exe")),
+    ("npm", ("AppData/Roaming/npm/claude.cmd", ".npm-global/bin/claude",
+             "AppData/Roaming/npm/claude")),
+    ("programs", ("AppData/Local/Programs/claude/claude.exe",
+                  "AppData/Local/Programs/claude-code/claude.exe",
+                  "AppData/Local/AnthropicClaude/claude.exe",
+                  "AppData/Local/Microsoft/WinGet/Links/claude.exe")),
+    ("system", ("/usr/local/bin/claude", "/opt/homebrew/bin/claude",
+                "Program Files/Claude/claude.exe")),
+)
+
+
+def _claude_cli_path(verbose: bool = False) -> Optional[str]:
     """The `claude` executable, or None when Claude Code is not installed.
 
-    PATH first, then the folders the installers actually write to — the
-    native install lives in %USERPROFILE%\\.local\\bin, which is often NOT on
-    the PATH the app inherits (and npm's shim sits beside it in %APPDATA%
-    \\npm). A signed-in install must never look "missing" just because of a
-    stale PATH.
+    PATH alone is NOT enough, and that was a live failure (2026-12-05): the
+    app reported "claude CLI not found" on a machine where the CLI was
+    installed and signed in, because the native installer puts it in
+    %USERPROFILE%\\.local\\bin and that folder is not on the PATH a background
+    app inherits. So this looks in PATH, in every folder an installer uses,
+    and finally honours an explicit FILEPICKER_CLAUDE_PATH (which is also how
+    a user points at an unusual install without touching config.json).
     """
+    # 1. An explicit path wins: "I know where mine is".
+    for env_key in ("FILEPICKER_CLAUDE_PATH", "CLAUDE_CLI_PATH", "CLAUDE_PATH"):
+        given = (os.environ.get(env_key) or "").strip().strip('"')
+        if not given:
+            continue
+        cand = Path(given).expanduser()
+        # A folder is accepted too: "...\bin" means "...\bin\claude(.exe)".
+        if cand.is_dir():
+            for leaf in ("claude.exe", "claude.cmd", "claude"):
+                if (cand / leaf).is_file():
+                    return str(cand / leaf)
+            continue
+        if cand.is_file():
+            return str(cand)
+        if verbose:
+            print(f"[ocr] {env_key} is set but does not point at a file: {given}")
+
+    # 2. PATH.
     exe = shutil.which("claude")
     if exe:
         return exe
+
+    # 3. The installer folders.
     home = Path.home()
-    candidates = (
-        home / ".local" / "bin" / "claude.exe",
-        home / ".local" / "bin" / "claude",
-        home / "AppData" / "Roaming" / "npm" / "claude.cmd",
-        home / ".npm-global" / "bin" / "claude.cmd",
-        home / ".claude" / "local" / "claude",
-        Path("/usr/local/bin/claude"),
-    )
-    for cand in candidates:
-        try:
-            if cand.is_file():
-                return str(cand)
-        except OSError:
+    for group, rels in _CLAUDE_SEARCH_HINTS:
+        if not rels:
             continue
+        for rel in rels:
+            cand = home / rel if not Path(rel).is_absolute() else Path(rel)
+            try:
+                if cand.is_file():
+                    return str(cand)
+            except OSError:
+                continue
     return None
+
+
+def _claude_search_summary() -> str:
+    """One line naming where the CLI was looked for (for the error message)."""
+    return ("PATH, FILEPICKER_CLAUDE_PATH, ~/.local/bin, ~/.claude/local, "
+            "%APPDATA%\\npm, %LOCALAPPDATA%\\Programs, WinGet Links")
 
 
 def _claude_command(exe: str, args: List[str]) -> List[str]:
@@ -936,10 +979,12 @@ def _extract_via_claude_cli(
     spec = provider_spec(provider)
     entry = model_spec(model, provider) or {}
     cli_model = str(entry.get("cli_model") or model)
-    exe = _claude_cli_path()
+    exe = _claude_cli_path(verbose=True)
     if not exe:
-        return fail("claude CLI not found — install Claude Code, then run "
-                    "`claude` once and sign in")
+        return fail("claude CLI not found. Looked in " + _claude_search_summary()
+                    + ". If it is installed somewhere else, set "
+                    "FILEPICKER_CLAUDE_PATH to its full path (or the folder "
+                    "it is in) and restart FilePicker.")
     image_path = _claude_image_file(data_url)
     if image_path is None:
         return fail("could not write the rendered page for the claude CLI")

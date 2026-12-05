@@ -822,7 +822,11 @@ _UNIT_WORD_MIN_FUZZY = 5
 
 def _close_unit_word(token: str) -> bool:
     """True when *token* looks like a misspelled/plural unit word."""
-    word = str(token).strip().lower()
+    # Strip punctuation FIRST: the token may still carry the closing bracket
+    # of a group ("House)" from "Ncp (Club House)"). Compared raw, "house)"
+    # is one edit from "house" — the fuzzy rule then "corrected" it and
+    # stripped it, leaving the dangling "Ncp (Club" (seen live 2026-12-05).
+    word = re.sub(r"[^a-z0-9]+", "", str(token).strip().lower())
     if len(word) < _UNIT_WORD_MIN_FUZZY or word in _UNIT_WORDS:
         return False
     return any(len(unit) >= _UNIT_WORD_MIN_FUZZY and _one_edit_apart(word, unit)
@@ -922,6 +926,11 @@ def _strip_trailing_dash_designator(name, brackets: bool = True) -> str:
     for _ in range(_DESIGNATOR_PEEL_LIMIT):
         peeled = _peel_one_designator(raw, brackets)
         if peeled == raw:
+            break
+        # A peel that leaves an opening bracket with no partner produced a
+        # fragment, not a name ("Ncp (Club House)" -> "Ncp (Club"). Keep the
+        # value as it was: a malformed site is worse than an unstripped one.
+        if peeled.count("(") != peeled.count(")"):
             break
         raw = peeled
     return raw
@@ -2979,7 +2988,22 @@ class ConfigManager:
         add_site) so a tower/phase/block/wing designator never lands in the
         field or in config.json. See
         :func:`_strip_trailing_dash_designator`.
+
+        A name that IS already a catalog site is returned untouched: several
+        real sites end in what looks like a designator ("LODHA - WASHINGTON
+        HOUSE", "Lodha Palava -Fire Station", "LODHA - TRUMP TOWER -PENT
+        HOUSE"), and stripping those would corrupt a correct read instead of
+        tidying a sloppy one.
         """
+        raw = str(site or "").strip()
+        if raw:
+            try:
+                wanted = raw.lower()
+                for known in self.all_sites():
+                    if str(known).strip().lower() == wanted:
+                        return str(known)
+            except Exception:
+                pass
         return _strip_trailing_dash_designator(site)
 
     def site_is_designator_only(self, site: str) -> bool:

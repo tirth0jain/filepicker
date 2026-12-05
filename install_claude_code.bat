@@ -34,6 +34,18 @@ goto main
 rem --- resolve %CLAUDE_EXE%: PATH, then every folder an installer uses ---
 :resolve
 set "CLAUDE_EXE="
+rem 1. an explicit path always wins - the exe itself, or the folder holding it
+if defined FILEPICKER_CLAUDE_PATH (
+    if exist "%FILEPICKER_CLAUDE_PATH%\*" (
+        if exist "%FILEPICKER_CLAUDE_PATH%\claude.exe" set "CLAUDE_EXE=%FILEPICKER_CLAUDE_PATH%\claude.exe"
+        if not defined CLAUDE_EXE if exist "%FILEPICKER_CLAUDE_PATH%\claude.cmd" set "CLAUDE_EXE=%FILEPICKER_CLAUDE_PATH%\claude.cmd"
+        if not defined CLAUDE_EXE if exist "%FILEPICKER_CLAUDE_PATH%\claude" set "CLAUDE_EXE=%FILEPICKER_CLAUDE_PATH%\claude"
+    ) else (
+        if exist "%FILEPICKER_CLAUDE_PATH%" set "CLAUDE_EXE=%FILEPICKER_CLAUDE_PATH%"
+    )
+)
+if defined CLAUDE_EXE goto :eof
+rem 2. PATH
 for /f "delims=" %%p in ('where claude 2^>nul') do if not defined CLAUDE_EXE set "CLAUDE_EXE=%%p"
 if defined CLAUDE_EXE goto :eof
 if exist "%USERPROFILE%\.local\bin\claude.exe" set "CLAUDE_EXE=%USERPROFILE%\.local\bin\claude.exe"
@@ -49,6 +61,14 @@ if defined CLAUDE_EXE goto :eof
 if exist "%LOCALAPPDATA%\AnthropicClaude\claude.exe" set "CLAUDE_EXE=%LOCALAPPDATA%\AnthropicClaude\claude.exe"
 if defined CLAUDE_EXE goto :eof
 if exist "%LOCALAPPDATA%\Microsoft\WinGet\Links\claude.exe" set "CLAUDE_EXE=%LOCALAPPDATA%\Microsoft\WinGet\Links\claude.exe"
+if defined CLAUDE_EXE goto :eof
+rem 3. the copy bundled with the VS Code extension (a VS Code-only user has
+rem    the CLI inside the extension, not on PATH)
+for /d %%d in ("%USERPROFILE%\.vscode\extensions\anthropic.claude-code-*") do (
+    if not defined CLAUDE_EXE if exist "%%d\resources\native\claude.exe" set "CLAUDE_EXE=%%d\resources\native\claude.exe"
+    if not defined CLAUDE_EXE if exist "%%d\resources\claude.exe" set "CLAUDE_EXE=%%d\resources\claude.exe"
+)
+if defined CLAUDE_EXE goto :eof
 goto :eof
 
 rem --- how to invoke it: npm's .cmd needs `call`, an exe does not ---
@@ -68,8 +88,10 @@ echo.
 echo If it IS installed somewhere else, type the FULL path to claude.exe
 echo or claude.cmd and press Enter. You can also give the FOLDER it sits in.
 echo.
-echo If you only use Claude Code inside VS Code, the command-line CLI still
-echo needs installing - just press Enter and this script will install it.
+echo If you use Claude Code inside VS Code, that extension has its OWN copy of
+echo the CLI. Point this script at it when asked, e.g.
+echo   %%USERPROFILE%%\.vscode\extensions\anthropic.claude-code-*\resources\native\claude.exe
+echo Otherwise press Enter and this script installs the standalone CLI.
 echo.
 set "GIVEN="
 set /p GIVEN=Full path to claude, or Enter to install now: 
