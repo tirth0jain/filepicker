@@ -8,6 +8,9 @@
 #  browser. This script asks for the account email for reference,
 #  never for the password, and stores nothing.
 #
+#  Re-run safe: once the CLI is installed (even off-PATH), the
+#  install step is skipped.
+#
 #  Usage:  ./install_claude_code.sh
 # ================================================================
 set -u
@@ -24,8 +27,25 @@ echo "The password is typed ONLY on Anthropic's sign-in page in your browser."
 echo "This script never sees or stores it."
 echo
 
-# --- 1. locate or install the CLI ---
-if ! command -v claude >/dev/null 2>&1; then
+# --- resolve the CLI: PATH first, then the installer folders ---
+find_claude() {
+    if command -v claude >/dev/null 2>&1; then
+        command -v claude
+        return 0
+    fi
+    for p in "$HOME/.local/bin/claude" "$HOME/.local/bin/claude.exe" \
+             "$HOME/.claude/local/claude" "/usr/local/bin/claude" \
+             "$HOME/.npm-global/bin/claude"; do
+        if [ -x "$p" ]; then
+            echo "$p"
+            return 0
+        fi
+    done
+    return 1
+}
+
+CLAUDE_EXE="$(find_claude || true)"
+if [ -z "$CLAUDE_EXE" ]; then
     echo "Claude Code is not installed yet. Installing..."
     if command -v curl >/dev/null 2>&1; then
         curl -fsSL https://claude.ai/install.sh | bash
@@ -36,14 +56,15 @@ if ! command -v claude >/dev/null 2>&1; then
         echo "Install Node.js from https://nodejs.org and re-run this script."
         exit 1
     fi
+    CLAUDE_EXE="$(find_claude || true)"
 fi
 
-if ! command -v claude >/dev/null 2>&1; then
-    echo "Installed, but 'claude' is not on PATH in this console yet."
-    echo "Open a NEW terminal and re-run this script to continue."
+if [ -z "$CLAUDE_EXE" ]; then
+    echo "Install finished but no claude binary was found."
+    echo "Open a NEW terminal and re-run this script."
     exit 1
 fi
-echo "Claude Code found: $(claude --version 2>/dev/null || echo '?')"
+echo "Claude Code found: $CLAUDE_EXE"
 echo
 
 # --- 2. sign in (subscription, not an API key) ---
@@ -60,7 +81,7 @@ if [ ! -f "$CREDS" ]; then
     echo "Sign-in takes over this console; quit Claude Code with /exit to"
     echo "continue this script."
     echo
-    claude
+    "$CLAUDE_EXE"
     if [ ! -f "$CREDS" ]; then
         echo
         echo "Sign-in did not complete. Run this script again."
@@ -72,7 +93,7 @@ echo
 
 # --- 3. verify a real read works on Haiku ---
 echo "Verifying Haiku with a one-line read..."
-if claude -p "Reply with just: OK" --model haiku --output-format json \
+if "$CLAUDE_EXE" -p "Reply with just: OK" --model haiku --output-format json \
         >/tmp/claude_check.json 2>&1; then
     echo "The check read worked - Haiku answered on your subscription."
 else

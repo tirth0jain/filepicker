@@ -850,8 +850,33 @@ def parse_table_response(content: str) -> Dict[str, Optional[str]]:
 # --- Claude Code CLI transport (signed-in subscription) --------------------
 
 def _claude_cli_path() -> Optional[str]:
-    """The `claude` executable, or None when Claude Code is not installed."""
-    return shutil.which("claude")
+    """The `claude` executable, or None when Claude Code is not installed.
+
+    PATH first, then the folders the installers actually write to — the
+    native install lives in %USERPROFILE%\\.local\\bin, which is often NOT on
+    the PATH the app inherits (and npm's shim sits beside it in %APPDATA%
+    \\npm). A signed-in install must never look "missing" just because of a
+    stale PATH.
+    """
+    exe = shutil.which("claude")
+    if exe:
+        return exe
+    home = Path.home()
+    candidates = (
+        home / ".local" / "bin" / "claude.exe",
+        home / ".local" / "bin" / "claude",
+        home / "AppData" / "Roaming" / "npm" / "claude.cmd",
+        home / ".npm-global" / "bin" / "claude.cmd",
+        home / ".claude" / "local" / "claude",
+        Path("/usr/local/bin/claude"),
+    )
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return str(cand)
+        except OSError:
+            continue
+    return None
 
 
 def _claude_command(exe: str, args: List[str]) -> List[str]:

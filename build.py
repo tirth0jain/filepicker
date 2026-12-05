@@ -83,6 +83,18 @@ def main() -> None:
     else:
         print("WARNING: config.json not found next to build.py; not bundled.")
 
+    # Ship the Claude Code setup scripts next to the exe too: they install
+    # and sign in the CLI that the "Claude Haiku (Claude Code)" OCR provider
+    # drives, and users expect them in the folder they unpack.
+    project_dir = Path(__file__).resolve().parent
+    for name in ("install_claude_code.bat", "install_claude_code.sh"):
+        src_file = project_dir / name
+        if src_file.exists():
+            shutil.copy2(src_file, app_dir / name)
+            print(f"Bundled {name} into the build.")
+        else:
+            print(f"WARNING: {name} not found next to build.py; not bundled.")
+
     # Zip the app folder so it can be downloaded as one file and extracted.
     # Ship the current version tag as a marker file so the updater can record
     # which build is installed after a swap.
