@@ -344,9 +344,6 @@
     "Inorbit Malls India Pvt Ltd": [
       "Inorbit Mall"
     ],
-    "ALUMAYER INDIA PVT LTD": [],
-    "LODHA -LODHA DEVELOPERS LIMITED": [],
-    "LODHA- world One Co operative Housing Society Limited": [],
     "SWAYAM REALTORS AND TRADERS LLP": [
       "Monte South -TB"
     ],
@@ -424,7 +421,10 @@
     "SWAYAM REALTORS AND TRADERS LLP -MONTE SOUTH",
     "Larsen & Toubro Limited",
     "DLF LTD",
-    "LARSEN & TOUBRO LTD"
+    "LARSEN & TOUBRO LTD",
+    "ALUMAYER INDIA PVT LTD",
+    "LODHA -LODHA DEVELOPERS LIMITED",
+    "LODHA- world One Co operative Housing Society Limited"
   ],
   "re_added_clients": [],
   "ocr_provider": "commandcode"
