@@ -23,7 +23,14 @@
     "Railing": "RA",
     "Screw": "SC",
     "Other": "OT",
-    "Paints": "PT"
+    "Paints": "PT",
+    "Fastner": "F",
+    "fitting": "FI",
+    "silicon": "SI",
+    "EPDM RUBBER": "ER",
+    "GI SHEET": "GS",
+    "Abs": "AB",
+    "paints": "PA"
   },
   "companies": [
     "Ruby Steel",
@@ -107,7 +114,9 @@
       "Kalpataru Amoda Reserve",
       "Kalpataru Oceana",
       "Kalpataru Magnus",
-      "Kalpataru Eternia"
+      "Kalpataru Eternia",
+      "Kalpaturu Advay",
+      "Kalpataru Vivant Tower"
     ],
     "KEYSTONE REALTORS PVT LTD": [],
     "KOLTE PATIL DEVELOPERS LTD": [
@@ -176,12 +185,16 @@
     "RAHEJA UNIVERSAL LTD": [
       "Raheja Verona &Sienna",
       "Raheja Exotica",
-      "Raheja Solaris"
+      "Raheja Solaris",
+      "Raheja Solaris (Tower-B)",
+      "Raheja Solaris (Tower-A)"
     ],
     "RAJESH SALUJA": [],
     "RAK ITALIANO OVERSEAS LLP": [],
     "Raymond Limited": [
-      "Raymond Premium"
+      "Raymond Premium",
+      "Raymond Primium",
+      "Raymond Ten X"
     ],
     "Reliance Industries Ltd- MHA": [],
     "RENNY THOMAS": [],
@@ -324,7 +337,22 @@
       "Lodha Palava -Fire Station",
       "Lodha Altamount",
       "LODHA DIVINO",
-      "Lodha Kandivali (SOSF)"
+      "Lodha Kandivali (SOSF)",
+      "LODHA - MULUND BAYA- Regalia",
+      "Lodha Olp",
+      "LODHA - Fiorenza-PO No. - 4400049003",
+      "Acme Ozobe(Bellavista)",
+      "LODHA - BRADBURY-benellevue",
+      "Lodha Nibm -T6 Pent",
+      "Bradbury",
+      "Lodha SitalBuag",
+      "Lodha Nibmt",
+      "Lodha Matunga (Matunga Rehab)",
+      "LODHA DIVINO T-2&3",
+      "Acme Ozone T-2 (Bellavista)",
+      "Lodha Olp Level 33,34 &37",
+      "Lodha Matunga T-9 & 10",
+      "Lodha Amrut Tara"
     ],
     "Agile Real Estate Pvt Ltd": [
       "Bayer Infra"
@@ -348,13 +376,18 @@
     "LODHA -LODHA DEVELOPERS LIMITED": [],
     "LODHA- world One Co operative Housing Society Limited": [],
     "SWAYAM REALTORS AND TRADERS LLP": [
-      "Monte South -TB"
+      "Monte South -TB",
+      "Monte South T-8 (External & Internal)",
+      "Monte South -T-A"
     ],
     "Larsen and Toubro Limited - Realty Division": [
       "Navi Mumbai International Airport",
       "Elixir Reserve",
       "L & T (Retail)",
-      "L & T The Gateway"
+      "L & T The Gateway",
+      "Nmial Dapoli",
+      "L & T Powai",
+      "l& t Elixir Reserve"
     ],
     "Luxora Realtors Private Limited": [
       "Crystal Antras"
@@ -364,6 +397,13 @@
     ],
     "ROYAL MINERVA REALTY LLP": [
       "Courtyard"
+    ],
+    "SUBHASH RUNWAL": [],
+    "Arimas Real Estate Private Limited": [
+      "Kalpataru Elitus"
+    ],
+    "Millennium Engineers and Contractors Private Limited": [
+      "LODHA GIARDINO"
     ]
   },
   "client_aliases": {
@@ -384,11 +424,11 @@
   },
   "site_aliases": {
     "Nmial Dapoli": "Navi Mumbai International Airport",
-    "Raymond Ten X": "Raymond Premium",
+    "Raymond Ten X": "Raymond Primium",
     "L & T Powai": "L & T (Retail)",
     "L & T (T-10)": "L & T (Retail)",
     "Mirabella-T5 & 7": "Mirabelle",
-    "Raymond T-A & B": "Raymond Premium",
+    "Raymond T-A & B": "Raymond Primium",
     "Lodha Woods Club House": "LODHA - WOOD-kandivali",
     "Lodha SitalBuag": "Lodha Sital Baug",
     "Lodha Nibmt": "Lodha Nibm",
@@ -411,8 +451,8 @@
   },
   "material_aliases": {
     "consumable goods": "Consumables",
-    "stud": "Fastener",
-    "Spigot": "Fitting",
+    "stud": "Fastner",
+    "Spigot": "fitting",
     "Washer": "Screw",
     "Ply": "Consumables",
     "Fastner": "Fastener"
