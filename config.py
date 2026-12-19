@@ -3537,6 +3537,11 @@ class ConfigManager:
         punctuation/articles/numbers, at most one letter off per word and at
         most one extra word), the existing canonical spelling is returned and
         nothing is added. Returns the effective client name.
+
+        A name the user has MAPPED (client_aliases, including a spelling folded
+        away by CATALOG_FOLDS) also resolves to its target: typing "SUBHASH
+        RUNWAL" under Add New Client must select RUNWAL, not re-create a client
+        the alias exists to replace.
         """
         client = client.strip()
         if not client:
@@ -3545,6 +3550,13 @@ class ConfigManager:
         with self._lock:
             data = self.load()
             clients = data.setdefault("clients", {})
+            mapped = self._fold_alias(client, "clients")
+            if mapped is not None:
+                target_key = self._canonical_key(clients, mapped)
+                if target_key in clients and target_key != client:
+                    print(f"[config] client '{client}' is mapped to "
+                          f"'{target_key}' — using the mapped client")
+                    return target_key
             canonical = find_near_name(list(clients.keys()), client)
             if canonical is not None:
                 if canonical != client:
@@ -3606,6 +3618,19 @@ class ConfigManager:
                 # machines' tombstones cannot delete it again).
                 _mark_re_added(data, key)
             sites = clients.setdefault(key, [])
+            # A site the user has MAPPED (site_aliases, including a spelling
+            # folded away by CATALOG_FOLDS) resolves to its target when that
+            # target is one of this client's sites: typing "Lodha Woods Club
+            # House" under Add New Site must select Wood-kandivali, not create
+            # a duplicate "Lodha Woods Club".
+            mapped = self._fold_alias(site, "sites")
+            if mapped is not None:
+                for existing in sites:
+                    if str(existing).strip().lower() == mapped.strip().lower():
+                        if str(existing) != site:
+                            print(f"[config] site '{site}' is mapped to "
+                                  f"'{existing}' — using the mapped site")
+                        return str(existing)
             # Clean-preferring match: the catalog may hold only a
             # designator-suffixed STRAY for this place ("Lodha Palava -Fire
             # Station"). find_near_site then answers with the CLEAN name,
@@ -3651,6 +3676,23 @@ class ConfigManager:
     @staticmethod
     def _ci_matches(existing, name: str) -> bool:
         return any(str(e).lower() == name.strip().lower() for e in existing)
+
+    @staticmethod
+    def _fold_alias(name: str, kind: str) -> Optional[str]:
+        """The target of a FOLDED name, else None.
+
+        Used by add_client/add_site: typing a name the fold map removed must
+        select its target rather than re-create a duplicate. A plain alias
+        (created by the 🗺 Map button or move_client_sites) is deliberately NOT
+        consulted here: "Add New Client" with a client that was moved away is
+        an explicit re-add and must win over its own tombstone (test_123).
+        """
+        low = str(name).strip().lower()
+        folds = CATALOG_FOLDS.get(kind, {})
+        for src, tgt in folds.items():
+            if str(src).strip().lower() == low and tgt:
+                return str(tgt)
+        return None
 
     def add_material(self, name: str, shortcode: str) -> None:
         changed = False
