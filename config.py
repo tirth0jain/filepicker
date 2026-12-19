@@ -74,6 +74,198 @@ CATALOG_KEYS = (
     "re_added_clients",
 )
 
+# Catalog spellings that were deliberately FOLDED into a canonical name and
+# must not come back from a machine that has not pulled the cleaned catalog
+# yet. The union merge in _merge_for_push would otherwise re-publish every old
+# spelling the moment a stale copy pushes (this happened twice: 6cbd139 and
+# the 2026-12-19 field-catalog cleanup). Same idea as ocr.LEGACY_OCR_MODELS,
+# for catalog names: applied on load AND inside the merge, idempotent, and a
+# folded name is also added to the matching *_aliases map so a document that
+# still prints the old spelling keeps resolving to the canonical name.
+#
+# Keys compare case-insensitively. ``None`` as the target means "deliberately
+# removed from the catalog" (the material "ad", which the user had already
+# deleted on 2026-09-02 and an accidental restore push brought back). To
+# reintroduce a folded name on purpose, remove its line here.
+CATALOG_FOLDS: Dict[str, Dict[str, Optional[str]]] = {
+    "clients": {
+        "ALUMAYER INDIA PVT LTD": "Cowtown Infotech Services Limited",
+        "LODHA -LODHA DEVELOPERS LIMITED": "Cowtown Infotech Services Limited",
+        "LODHA- world One Co operative Housing Society Limited": "Cowtown Infotech Services Limited",
+        "Arimas Real Estate Private Limited": "KALPATARU",
+        "Millennium Engineers and Contractors Private Limited":
+            "Millennium Engineers & Contractors Pvt. Ltd",
+        "SUBHASH RUNWAL": "RUNWAL",
+    },
+    "sites": {
+        "LODHA - MULUND BAYA- Regalia": "Lodha Regalia",
+        "Lodha Olp": "LODHA - W ONE LODHA PLACE -OLP",
+        "LODHA - Fiorenza-PO No. - 4400049003": "LODHA - FIORENZA",
+        "Acme Ozobe(Bellavista)": "Acme Ozone (Bellavista)",
+        "LODHA - BRADBURY-benellevue": "LODHA - BRADBURY-bellevue",
+        "Lodha Nibm -T6 Pent": "Lodha Nibm",
+        "Bradbury": "LODHA - BRADBURY-bellevue",
+        "Lodha SitalBuag": "Lodha Sital Baug",
+        "Lodha Nibmt": "Lodha Nibm",
+        "Lodha Matunga (Matunga Rehab)": "Lodha Matunga",
+        "LODHA DIVINO T-2&3": "LODHA DIVINO",
+        "Acme Ozone T-2 (Bellavista)": "Acme Ozone (Bellavista)",
+        "Lodha Olp Level 33,34 &37": "LODHA - W ONE LODHA PLACE -OLP",
+        "Lodha Matunga T-9 & 10": "Lodha Matunga",
+        "Lodha Amrut Tara": "LODHA - AMRUT TARA SALES TOWER Versova",
+        "Kalpaturu Advay": "Kalpataru Advay",
+        "Kalpataru Vivant Tower": "Kalpataru Vivant",
+        "Nmial Dapoli": "Navi Mumbai International Airport",
+        "L & T Powai": "L & T (Retail)",
+        "l& t Elixir Reserve": "Elixir Reserve",
+        "Raheja Solaris (Tower-B)": "Raheja Solaris",
+        "Raheja Solaris (Tower-A)": "Raheja Solaris",
+        "Raymond Primium": "Raymond Premium",
+        "Raymond Ten X": "Raymond Premium",
+        "Monte South T-8 (External & Internal)": "Monte South -TB",
+        # The user's own 🗺 mapping (2026-09-23) folds the club house into the
+        # Wood-kandivali site, so it is not a separate place.
+        "Lodha Woods Club House": "LODHA - WOOD-kandivali",
+    },
+    "materials": {
+        "Fastner": "Fastener",
+        "fitting": "Fitting",
+        "silicon": "Silicone",
+        "EPDM RUBBER": "EPDM Rubber",
+        "GI SHEET": "GI Sheet",
+        "Abs": "ABS",
+        "paints": "Paints",
+        "ad": None,
+    },
+}
+
+
+def _fold_lookup(folds: Dict[str, Optional[str]]):
+    """Case-insensitive lookup for one fold table: lower name -> target."""
+    return {str(k).strip().lower(): v for k, v in folds.items()}
+
+
+def _fold_catalog_in_place(data: Dict[str, Any]) -> bool:
+    """Fold resurrected spellings in *data* back to their canonical names.
+
+    Idempotent: a catalog that is already folded is left untouched (returns
+    False), so it is safe to call on every load, every merge and every save
+    without churn or a spurious "changed" result. A folded name is kept as an
+    alias (client_aliases / site_aliases / material_aliases) so a document
+    that still prints it resolves to the canonical entry; a name folded to
+    ``None`` is deliberately removed (the material "ad") and is not aliased.
+
+    Returns True when anything changed. Never raises on a malformed catalog:
+    anything unexpected is left exactly as it was.
+    """
+    if not isinstance(data, dict):
+        return False
+    changed = False
+    try:
+        # --- clients -----------------------------------------------------
+        clients = data.get("clients")
+        client_folds = _fold_lookup(CATALOG_FOLDS["clients"])
+        if isinstance(clients, dict) and client_folds:
+            for key in list(clients.keys()):
+                target = client_folds.get(str(key).strip().lower())
+                if target is None or str(key) == target:
+                    continue
+                if target not in clients:
+                    # The canonical client is missing: leave the entry alone
+                    # (folding it would delete a real client's sites).
+                    continue
+                sites = clients.pop(key)
+                if isinstance(sites, list):
+                    have = {str(s) for s in clients.get(target, [])}
+                    for s in sites:
+                        if str(s) not in have:
+                            clients[target].append(s)
+                            have.add(str(s))
+                aliases = data.setdefault("client_aliases", {})
+                if isinstance(aliases, dict) and not any(
+                        str(k).strip().lower() == str(key).strip().lower()
+                        for k in aliases):
+                    aliases[str(key)] = target
+                # The folded client is gone for good: tombstone it (so a copy
+                # that has not pulled the fold cannot re-add it through the
+                # presence-based tombstone pruning) and drop any re-add marker
+                # that would let it win over that tombstone.
+                removed = data.setdefault("removed_clients", [])
+                if isinstance(removed, list) and not any(
+                        str(r).strip().lower() == str(key).strip().lower()
+                        for r in removed):
+                    removed.append(str(key))
+                re_added = data.get("re_added_clients")
+                if isinstance(re_added, list):
+                    kept = [r for r in re_added
+                            if str(r).strip().lower() != str(key).strip().lower()]
+                    if kept != re_added:
+                        data["re_added_clients"] = kept
+                changed = True
+
+        # --- sites -------------------------------------------------------
+        site_folds = _fold_lookup(CATALOG_FOLDS["sites"])
+        if isinstance(clients, dict) and site_folds:
+            canonical_sites = {
+                str(s).strip().lower()
+                for lst in clients.values() if isinstance(lst, list)
+                for s in lst
+            }
+            for client, sites in list(clients.items()):
+                if not isinstance(sites, list):
+                    continue
+                kept = []
+                for site in sites:
+                    target = site_folds.get(str(site).strip().lower())
+                    if target is None or str(site) == target:
+                        kept.append(site)
+                        continue
+                    # Only fold onto a site the catalog actually has.
+                    if str(target).strip().lower() in canonical_sites:
+                        aliases = data.setdefault("site_aliases", {})
+                        if isinstance(aliases, dict) and not any(
+                                str(k).strip().lower()
+                                == str(site).strip().lower()
+                                for k in aliases):
+                            aliases[str(site)] = target
+                        changed = True
+                        continue
+                    kept.append(site)
+                if len(kept) != len(sites):
+                    clients[client] = kept
+
+        # --- materials ---------------------------------------------------
+        materials = data.get("materials")
+        material_folds = _fold_lookup(CATALOG_FOLDS["materials"])
+        if isinstance(materials, dict) and material_folds:
+            for name in list(materials.keys()):
+                low = str(name).strip().lower()
+                if low not in material_folds:
+                    continue
+                target = material_folds[low]
+                if target is None:
+                    # Deliberately removed entry (no canonical replacement).
+                    materials.pop(name)
+                    changed = True
+                    continue
+                if str(name) == target:
+                    continue
+                if target in materials:
+                    code = materials.pop(name)
+                    if not materials.get(target):
+                        materials[target] = code
+                    aliases = data.setdefault("material_aliases", {})
+                    if isinstance(aliases, dict) and not any(
+                            str(k).strip().lower() == low
+                            for k in aliases):
+                        aliases[str(name)] = target
+                    changed = True
+    except Exception:
+        # A fold is a repair, never a reason to fail a load or a save.
+        pass
+    return changed
+
+
 # Remote live config — single source of truth for clients/sites.
 # Every popup fetches this so all users see the same data instantly.
 # NOTE: fetches go through the GitHub Contents API (see fetch_github_config)
@@ -1572,6 +1764,12 @@ class ConfigManager:
             # keys are handled at the accessor level (each uses .get with a
             # safe fallback) without being written back.
             self._data = loaded
+            # A stale copy's catalog can still carry spellings the user folded
+            # away (see CATALOG_FOLDS). Fold them here so a catalog that came
+            # from anywhere is single-spelled before anything reads it; the
+            # next save writes the cleaned catalog back.
+            if _fold_catalog_in_place(self._data):
+                print("[config] folded stale catalog spellings (see CATALOG_FOLDS)")
             # Upgrade values that an older build wrote as its then-current
             # default (currently only the OCR model) — see the method.
             self._migrate_old_defaults()
@@ -1840,6 +2038,9 @@ class ConfigManager:
                 if key in remote and remote[key] != self._data.get(key):
                     self._data[key] = remote[key]
                     changed = True
+            if _fold_catalog_in_place(self._data):
+                print("[config] Force sync: folded stale catalog spellings")
+                changed = True
             if changed:
                 print("[config] Force sync: local catalog replaced with repo values")
                 self.save()
@@ -2386,6 +2587,12 @@ class ConfigManager:
                     if str(tgt).strip().lower() in present
                 }
             merged[alias_key] = merged_al
+
+        # A stale copy pushes the spellings the user folded away (see
+        # CATALOG_FOLDS). Fold the union before it is published, and keep the
+        # old spelling as an alias, so a sync from an old install can never
+        # resurrect a duplicate client/site/material again.
+        _fold_catalog_in_place(merged)
 
         # doc_types — union list
         rem_docs = _as_list(remote, "doc_types")

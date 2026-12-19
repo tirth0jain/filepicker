@@ -15,7 +15,6 @@
     "Fitting": "FI",
     "Silicone": "SI",
     "EPDM Rubber": "ER",
-    "ad": "AD",
     "GI Sheet": "GS",
     "Carbon": "CA",
     "Galvanized Iron": "GI",
@@ -270,7 +269,6 @@
       "Lodha Sital Baug",
       "LODHA - BRADBURY-bellevue",
       "Lodha Regalia",
-      "Lodha Woods Club House",
       "Lodha Nibm",
       "Lodha Kolshet",
       "Lodha Matunga",
@@ -324,7 +322,10 @@
       "Lodha Palava -Fire Station",
       "Lodha Altamount",
       "LODHA DIVINO",
-      "Lodha Kandivali (SOSF)"
+      "Lodha Kandivali (SOSF)",
+      "Ncp (Club House)",
+      "Olp (Smoke Sealing )",
+      "Lodha Malad"
     ],
     "Agile Real Estate Pvt Ltd": [
       "Bayer Infra"
@@ -345,7 +346,8 @@
       "Inorbit Mall"
     ],
     "SWAYAM REALTORS AND TRADERS LLP": [
-      "Monte South -TB"
+      "Monte South -TB",
+      "Monte South -T-A"
     ],
     "Larsen and Toubro Limited - Realty Division": [
       "Navi Mumbai International Airport",
@@ -361,6 +363,12 @@
     ],
     "ROYAL MINERVA REALTY LLP": [
       "Courtyard"
+    ],
+    "Avinash Bhosale Group": [
+      "Castel Royale"
+    ],
+    "SAROJ LANDMARK REALTY LLP": [
+      "Chandak"
     ]
   },
   "client_aliases": {
@@ -404,7 +412,11 @@
     "Raheja Solaris (Tower-A)": "Raheja Solaris",
     "Raheja Solaris (Tower-B)": "Raheja Solaris",
     "Monte South T-8 (External & Internal)": "Monte South -TB",
-    "Lodha Amrut Tara": "LODHA - AMRUT TARA SALES TOWER Versova"
+    "Lodha Amrut Tara": "LODHA - AMRUT TARA SALES TOWER Versova",
+    "Acme Ozobe(Bellavista)": "Acme Ozone (Bellavista)",
+    "Kalpaturu Advay": "Kalpataru Advay",
+    "Kalpataru Vivant Tower": "Kalpataru Vivant",
+    "Raymond Primium": "Raymond Premium"
   },
   "material_aliases": {
     "consumable goods": "Consumables",
@@ -412,7 +424,13 @@
     "Spigot": "Fitting",
     "Washer": "Screw",
     "Ply": "Consumables",
-    "Fastner": "Fastener"
+    "Fastner": "Fastener",
+    "silicon": "Silicone",
+    "fitting": "Fitting",
+    "EPDM RUBBER": "EPDM Rubber",
+    "GI SHEET": "GI Sheet",
+    "Abs": "ABS",
+    "paints": "Paints"
   },
   "removed_clients": [
     "Alder Residency Pvt Ltd",
@@ -424,7 +442,10 @@
     "LARSEN & TOUBRO LTD",
     "ALUMAYER INDIA PVT LTD",
     "LODHA -LODHA DEVELOPERS LIMITED",
-    "LODHA- world One Co operative Housing Society Limited"
+    "LODHA- world One Co operative Housing Society Limited",
+    "Arimas Real Estate Private Limited",
+    "Millennium Engineers and Contractors Private Limited",
+    "SUBHASH RUNWAL"
   ],
   "re_added_clients": [],
   "ocr_provider": "commandcode"
