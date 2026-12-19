@@ -12,6 +12,7 @@ a time.
 
 from __future__ import annotations
 
+import os
 import queue
 import threading
 import time
@@ -35,6 +36,16 @@ _DEFAULT_SIZE = 0
 _STABLE_WINDOW = 1.0
 # Retry back-off for files that are still locked.
 _LOCK_RETRY_DELAY = 0.1
+# How long to wait for a file that vanished (a create event racing a move, a
+# scanner rewriting via delete+create) before giving up on it. A missing file
+# used to keep wait_until_stable() spinning for the whole 6 minutes and then
+# log "never stabilised" for a path that no longer existed.
+_MISSING_GRACE = 5.0
+# How long a 0-byte file may sit unlocked before it is handed off anyway.
+# Scanners create an empty placeholder and fill it a moment later; handing the
+# placeholder off immediately opened a popup that said "Cannot open empty
+# file" and then read the same document fine ten seconds later (user log).
+_EMPTY_HANDOFF_S = 30.0
 
 
 def is_temp_name(name: str) -> bool:
@@ -61,6 +72,36 @@ def _is_locked(path: Path) -> bool:
         return True
 
 
+def _file_identity(path: Path):
+    """``(size, mtime_ns)`` of the document at *path*, or None when it is gone.
+
+    Used to tell whether the document at a path is still the one that was
+    handed off: a Skip leaves the old file in the watch folder, and the next
+    scan re-uses the same name (``dc.pdf`` / ``des.pdf``), so ``forget()``
+    compares this to what was queued and immediately re-queues a new document
+    that was written while the popup was open.
+    """
+    try:
+        st = path.stat()
+        return (st.st_size, st.st_mtime_ns)
+    except OSError:
+        return None
+
+
+def _path_key(path) -> str:
+    """A stable key for a path — case- and separator-insensitive on Windows.
+
+    ``DESCX.pdf`` and ``desxc.pdf`` are the SAME file on Windows, and the
+    user's log shows both spellings for one drop. Keying the hand-off memory
+    by the raw string let a case-differing re-drop look like a new document
+    (and conversely, an event in the other case could swallow it).
+    """
+    try:
+        return os.path.normcase(str(path))
+    except Exception:
+        return str(path)
+
+
 class _StableTracker:
     """Tracks size/size-time per path so we only fire once a file settles."""
 
@@ -71,7 +112,7 @@ class _StableTracker:
 
     def is_stable(self, path: Path, size: int) -> bool:
         """Return True when ``size`` has been unchanged for the stable window."""
-        key = str(path)
+        key = _path_key(path)
         now = time.monotonic()
         with self._lock:
             prev = self._sizes.get(key)
@@ -93,12 +134,21 @@ class WatcherHandler(FileSystemEventHandler):
         self.on_completed = on_completed
         self.handle_dirs = handle_dirs
         self._tracker = _StableTracker()
-        self._recently_handled: Dict[str, float] = {}
-        # Paths that were already handed off to the popup queue. A file is
-        # handed off at most once per download: without this, a file that
-        # keeps growing past the 60s dedupe TTL (huge/slow transfer) would be
-        # debounced again and pop up a SECOND (partial) popup.
-        self._handed_off: set = set()
+        # path -> (time last seen, document identity). Events for the SAME
+        # document within the TTL are debounced (modified-event storms, a slow
+        # download). The TTL really expires now: the old code only consulted it
+        # once the map exceeded 500 entries, so an entry for a file left in the
+        # folder after Skip lived forever.
+        self._recently_handled: Dict[str, tuple] = {}
+        # Paths that were already handed off to the popup queue, mapped to the
+        # identity that was handed off. A file is handed off at most once per
+        # download: without this, a file that keeps growing past the 60s
+        # dedupe TTL (huge/slow transfer) would be debounced again and pop up
+        # a SECOND (partial) popup. A *new* document at the same path is let
+        # through by forget(), called when the user Skips (the file stays in
+        # the folder) but the next scan re-uses its name, or after the app
+        # saved and removed the previous document.
+        self._handed_off: Dict[str, object] = {}
         self._handled_lock = threading.Lock()
         self._handled_ttl = 60.0
 
@@ -119,24 +169,47 @@ class WatcherHandler(FileSystemEventHandler):
     def on_deleted(self, event) -> None:
         # A file was removed (e.g. organised away or deleted by Skip All).
         # Forget it so a later download with the same name is detected again.
-        key = str(Path(event.src_path))
+        key = _path_key(event.src_path)
         with self._handled_lock:
             self._recently_handled.pop(key, None)
-            self._handed_off.discard(key)
+            self._handed_off.pop(key, None)
 
     def mark_handed_off(self, path: Path) -> bool:
         """Record that *path* was handed off to the popup queue.
 
         Returns False when it was already handed off (the caller then skips
         enqueuing again), so several debounce workers finishing for the same
-        path only ever produce one popup.
+        document only ever produce one popup.
         """
-        key = str(path)
+        key = _path_key(path)
         with self._handled_lock:
             if key in self._handed_off:
                 return False
-            self._handed_off.add(key)
+            self._handed_off[key] = _file_identity(path)
             return True
+
+    def forget(self, path: Path) -> None:
+        """Forget a path that was handed off, so a NEW document there pops up.
+
+        Called when the user Skips a popup (the file is deliberately left in
+        the watch folder, so no delete event ever clears the path) and after
+        the app saved and removed the original. If a different document is
+        already sitting at the path when the Skip happens (the scanner
+        re-wrote it while the popup was open), it is queued right away —
+        otherwise its events were swallowed and its popup would never open.
+        """
+        key = _path_key(path)
+        current = _file_identity(path)
+        with self._handled_lock:
+            old = self._handed_off.get(key)
+            self._handed_off.pop(key, None)
+            self._recently_handled.pop(key, None)
+        if current is not None and old is not None and current != old:
+            # A new document was written while the previous one was on screen.
+            try:
+                self.on_completed(path)
+            except Exception as exc:
+                print(f"[watcher] re-queue error for {path.name}: {exc}")
 
     def _maybe_queue(self, event) -> None:
         if event.is_directory and not self.handle_dirs:
@@ -151,24 +224,31 @@ class WatcherHandler(FileSystemEventHandler):
         # Only hand a file off once; remember it so modified events don't
         # re-trigger after it's moved out of the watch folder. Prune stale
         # entries so the map never grows unbounded.
-        key = str(path)
+        key = _path_key(path)
         now = time.monotonic()
+        ident = _file_identity(path)
         with self._handled_lock:
             if len(self._recently_handled) > 500:
-                stale = [k for k, t in self._recently_handled.items()
-                         if now - t > self._handled_ttl]
-                for k in stale:
-                    del self._recently_handled[k]
+                self._recently_handled = {
+                    k: v for k, v in self._recently_handled.items()
+                    if now - v[0] <= self._handled_ttl}
             if len(self._handed_off) > 500:
                 for k in list(self._handed_off):
                     try:
                         if not Path(k).exists():
-                            self._handed_off.discard(k)
+                            del self._handed_off[k]
                     except OSError:
-                        self._handed_off.discard(k)
-            if key in self._recently_handled or key in self._handed_off:
-                return
-            self._recently_handled[key] = now
+                        del self._handed_off[k]
+            recent = self._recently_handled.get(key)
+            if recent is not None:
+                when, old_ident = recent
+                # Same document, seen moments ago -> debounce. The old code
+                # kept the entry forever (the TTL was only consulted once the
+                # map exceeded 500 entries), so a file left in the folder by
+                # Skip blocked every later scan that re-used its name.
+                if old_ident == ident and now - when <= self._handled_ttl:
+                    return
+            self._recently_handled[key] = (now, ident)
 
         self.on_completed(path)
 
@@ -192,14 +272,55 @@ def wait_until_stable(
     last_size = _DEFAULT_SIZE
     stable_since: Optional[float] = None
     attempts = 0
+    missing_since: Optional[float] = None
+    empty_since: Optional[float] = None
 
     while attempts < max_attempts:
+        if not path.exists():
+            # The file vanished (removed by the scanner/antivirus, a create
+            # racing a move). Wait briefly for a delete+recreate, then drop it
+            # instead of spinning for six minutes and handing a missing path
+            # to settled() (which then queued nothing and no popup opened).
+            if missing_since is None:
+                missing_since = time.monotonic()
+            elif time.monotonic() - missing_since >= _MISSING_GRACE:
+                print(f"[watcher] {path.name} disappeared before it settled; "
+                      f"ignoring.")
+                return
+            attempts += 1
+            time.sleep(_LOCK_RETRY_DELAY)
+            continue
+        missing_since = None
+
         try:
-            size = path.stat().st_size if path.exists() else _DEFAULT_SIZE
+            size = path.stat().st_size
         except OSError:
             size = _DEFAULT_SIZE
 
-        locked = _is_locked(path) if path.exists() else True
+        locked = _is_locked(path)
+
+        # A 0-byte file is not ready: scanners write an empty placeholder and
+        # fill it moments later. Handing the placeholder off opened a popup
+        # that could only say "Cannot open empty file", then the same document
+        # was read fine a few seconds later. Wait for content; an empty file
+        # that stays empty is handed off anyway after _EMPTY_HANDOFF_S.
+        if size == 0:
+            if not locked:
+                if empty_since is None:
+                    empty_since = time.monotonic()
+                elif time.monotonic() - empty_since >= _EMPTY_HANDOFF_S:
+                    print(f"[watcher] {path.name} is still empty after "
+                          f"{_EMPTY_HANDOFF_S:.0f}s; handing off anyway.")
+                    on_completed(path)
+                    return
+            else:
+                empty_since = None
+            stable_since = None
+            last_size = size
+            attempts += 1
+            time.sleep(_LOCK_RETRY_DELAY)
+            continue
+        empty_since = None
 
         if not locked and size == last_size:
             if stable_since is None:
@@ -235,6 +356,13 @@ class DownloadWatcher:
         self._observer: Optional[Observer] = None
         self._worker: Optional[threading.Thread] = None
         self._running = False
+        # Paths with a debounce worker currently running. The handler can see
+        # several events for one document (create + modified, or a rapid
+        # delete+recreate); without this a burst spawned one wait loop per
+        # event, and each loop printed "never stabilised" after six minutes.
+        self._debouncing: Dict[str, float] = {}
+        self._debounce_lock = threading.Lock()
+        self._event_handler: Optional[WatcherHandler] = None
 
     # ------------------------------------------------------------------
     def start(self) -> None:
@@ -246,24 +374,38 @@ class DownloadWatcher:
             # Debounce in a dedicated worker thread. This MUST NOT run on the
             # watchdog dispatch thread: wait_until_stable sleeps, and blocking
             # that thread would stall detection of every subsequent file.
+            key = _path_key(path)
+            with self._debounce_lock:
+                if key in self._debouncing:
+                    return  # a worker is already watching this path
+                self._debouncing[key] = time.monotonic()
+
             def settled(p: Path) -> None:
                 # The file may have been deleted meanwhile (e.g. "Skip All &
                 # Delete"): never queue a popup for a file that is gone. And
-                # hand each file off at most once per download.
+                # hand each download off at most once (forget() re-arms a path
+                # when a Skip leaves the old document behind).
                 if not Path(p).exists():
                     return
                 if not event_handler.mark_handed_off(p):
                     return
                 self._queue.put(p)
 
+            def _run() -> None:
+                try:
+                    wait_until_stable(path, settled, self.stable_window)
+                finally:
+                    with self._debounce_lock:
+                        self._debouncing.pop(key, None)
+
             threading.Thread(
-                target=wait_until_stable,
-                args=(path, settled, self.stable_window),
+                target=_run,
                 name="filepicker-debounce",
                 daemon=True,
             ).start()
 
         event_handler = WatcherHandler(handler_callback)
+        self._event_handler = event_handler
         self._observer = Observer()
         self._observer.schedule(event_handler, str(target), recursive=False)
         self._observer.daemon = True
@@ -285,6 +427,18 @@ class DownloadWatcher:
                 self.on_completed(path)
             except Exception as exc:  # noqa: BLE001 - keep watcher alive
                 print(f"[watcher] consumer error for {path}: {exc}")
+
+    def forget(self, path: Path) -> None:
+        """Let a NEW document written at *path* open its own popup.
+
+        Called by the controller when the user Skips a popup: the file is
+        deliberately left in the watch folder, so no delete event clears the
+        "already handed off" memory and the next scan — which re-uses the same
+        name — would otherwise be ignored until a restart.
+        """
+        handler = self._event_handler
+        if handler is not None:
+            handler.forget(Path(path))
 
     def stop(self) -> None:
         self._running = False

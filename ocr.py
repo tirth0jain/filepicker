@@ -1009,8 +1009,20 @@ def _extract_via_claude_cli(
                     or "/login" in low or "please run /login" in low):
                 return fail("claude CLI is not signed in — run `claude` once "
                             "and sign in (subscription, no API key needed)")
-            return fail(f"claude CLI failed ({proc.returncode}): "
-                        f"{(stderr or stdout)[:200]}")
+            detail = (stderr or stdout).strip()
+            if not detail:
+                # A bare "claude CLI failed (129):" told nobody anything. On
+                # Windows 129 is 128+1 — the CLI died from a console control
+                # event (Ctrl+C, the console being closed, the child being
+                # terminated) rather than returning an error of its own, so
+                # say that and point at the likely cause.
+                hint = ("no output from the CLI"
+                        + (" — exit 129 means the process was terminated "
+                           "(Ctrl+C / console closed / killed child); the "
+                           "document can be re-read from the popup"
+                           if proc.returncode == 129 else ""))
+                return fail(f"claude CLI failed ({proc.returncode}): {hint}")
+            return fail(f"claude CLI failed ({proc.returncode}): {detail[:200]}")
         try:
             payload = json.loads(stdout)
         except ValueError:
@@ -1032,8 +1044,11 @@ def _extract_via_claude_cli(
         _log_timing(file_path, time.monotonic() - started, data, "claude-cli",
                     render_s, None, len(data_url))
         if not any(result.values()):
-            print("[ocr] model returned no fields (its table is in the log "
-                  "above — check the model/prompt)")
+            # The old wording pointed at a table "in the log above" that was
+            # never printed — so a no-fields read left nothing to diagnose.
+            # Show the model's actual reply (one line, truncated).
+            reply = " ".join(content.split())[:400]
+            print(f"[ocr] model returned no fields (reply: {reply!r})")
         return result
     finally:
         try:

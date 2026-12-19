@@ -25,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -41,6 +42,50 @@ ASSET_PREFIX = "FilePicker"
 # picked up quickly while staying well within the GitHub API unauthenticated
 # rate limit (60 req/hr; 12/hr is comfortable).
 CHECK_INTERVAL = 5 * 60  # every 5 minutes
+
+# How long to stop asking GitHub for the latest release after it answered
+# "403 rate limit exceeded". The unauthenticated API allows 60 requests per
+# HOUR per IP, and an office shares one IP; the old code kept retrying every
+# 5 minutes and logged the same 403 six times in a row (user log, 12-08
+# 15:10-15:35). One 403 means the limit is gone, so wait for it to reset.
+_RATE_LIMIT_BACKOFF = 30 * 60
+_rate_limited_until = 0.0
+
+
+def _github_token() -> Optional[str]:
+    """The user's GitHub PAT, when one is configured (else None).
+
+    ``config.py`` sends this token on its own GitHub API calls, but the
+    updater never did: it used the anonymous 60 req/hr endpoint, which an
+    office NAT exhausts, so automatic updates silently stopped working for
+    hours (the log's repeated "HTTP Error 403: rate limit exceeded"). The
+    token file is the same ``github_token.txt`` next to the app that the
+    config push uses (or FILEPICKER_GITHUB_TOKEN / GITHUB_TOKEN).
+    """
+    for env_key in ("FILEPICKER_GITHUB_TOKEN", "GITHUB_TOKEN"):
+        token = os.environ.get(env_key, "").strip()
+        if token:
+            return token
+    try:
+        from localsettings import app_directory
+        token_path = app_directory() / "github_token.txt"
+        if token_path.exists():
+            text = token_path.read_text(encoding="utf-8").strip()
+            if "=" in text:
+                text = text.split("=", 1)[1].strip().strip("\"' ")
+            return text or None
+    except Exception:
+        pass
+    return None
+
+
+def _auth_headers(user_agent: str) -> dict:
+    """Headers for a GitHub request: the token when present, never required."""
+    headers = {"User-Agent": user_agent}
+    token = _github_token()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
 
 # Marker file the CI build drops next to the exe so the updater can tell which
 # tag a running build corresponds to. Written into the release zip and then
@@ -188,9 +233,21 @@ def _split_tag(tag: str) -> tuple:
 def _latest_release_info() -> dict:
     """Fetch the latest release metadata from the GitHub API."""
     url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
-    req = urllib.request.Request(url, headers={"User-Agent": "FilePicker-Updater"})
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        req = urllib.request.Request(url, headers=_auth_headers("FilePicker-Updater"))
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        # A stale/revoked token must not break updates that worked without
+        # one: retry the public endpoint anonymously.
+        if exc.code == 401 and _github_token():
+            print("[updater] stored GitHub token was refused (401); retrying "
+                  "without it (remove or refresh github_token.txt)")
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "FilePicker-Updater"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        raise
 
 
 def check_for_update(strict: bool = True) -> Optional[dict]:
@@ -206,8 +263,23 @@ def check_for_update(strict: bool = True) -> Optional[dict]:
     v0.2.5-aaa) when the recorded installed tag differs, so the user can pull
     the newest build on demand.
     """
+    global _rate_limited_until
+    now = time.monotonic()
+    if now < _rate_limited_until:
+        # We already know the anonymous quota is gone; don't spend another
+        # request (or print another identical warning) until it resets.
+        return None
     try:
         info = _latest_release_info()
+    except urllib.error.HTTPError as exc:
+        if exc.code == 403 and "rate limit" in str(exc).lower():
+            _rate_limited_until = time.monotonic() + _RATE_LIMIT_BACKOFF
+            print(f"[updater] GitHub API rate limit hit (403) — no update "
+                  f"checks for {_RATE_LIMIT_BACKOFF // 60} min; add "
+                  f"github_token.txt next to the app to avoid this")
+            return None
+        print(f"[updater] could not reach GitHub: {exc}")
+        return None
     except Exception as exc:
         print(f"[updater] could not reach GitHub: {exc}")
         return None
@@ -253,7 +325,18 @@ def check_for_update(strict: bool = True) -> Optional[dict]:
 
 
 def _download(url: str, dest: Path) -> None:
-    req = urllib.request.Request(url, headers={"User-Agent": "FilePicker-Updater"})
+    req = urllib.request.Request(url, headers=_auth_headers("FilePicker-Updater"))
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp, open(dest, "wb") as fh:
+            shutil.copyfileobj(resp, fh)
+        return
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (401, 403) or not _github_token():
+            raise
+        # The token was refused for this asset (or a redirect rejected the
+        # header): release assets are public, so retry anonymously.
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "FilePicker-Updater"})
     with urllib.request.urlopen(req, timeout=120) as resp, open(dest, "wb") as fh:
         shutil.copyfileobj(resp, fh)
 

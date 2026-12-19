@@ -94,6 +94,10 @@ def _setup_file_logging() -> None:
             level=logging.INFO,
             format="%(asctime)s %(levelname)s %(message)s",
             filemode="a",
+            # Log lines use em-dashes and ellipses ("Saved — …", "reading dc.pdf …").
+            # The default handler encoding is the console code page (cp1252 on
+            # Windows), which mangled them into stray bytes in the user's log.
+            encoding="utf-8",
         )
 
         class _Writer:
@@ -191,6 +195,7 @@ class FilePickerController:
         self._popup_queue: "queue.Queue[Path]" = queue.Queue()
         self._popup_active = False
         self._organize_active = False
+        self._quitting = False  # set on tray Quit so the poll loop stops
         self._pending_update = None  # (update_dict, staged_path) awaiting install
         self._update_dialog_open = False  # true while the "updating" dialog is up
         # Failed install attempts per release tag -> (attempts, next try at
@@ -353,44 +358,88 @@ class FilePickerController:
         return True
 
     def _poll_popups(self) -> None:
-        """Main-thread polling loop that shows one popup at a time."""
-        # Drain tray/background commands on the main thread.
-        while True:
-            try:
-                cmd = self._ui_commands.get_nowait()
-            except queue.Empty:
-                break
-            if cmd == "check_update":
-                self._check_update_now()
-            elif cmd == "force_sync":
-                self._force_sync_now()
-            elif cmd == "push_config":
-                self._push_config_now()
-            elif cmd == "toggle_startup":
-                self._toggle_auto_start()
-            elif cmd == "change_watch":
-                self._change_watch_folder()
-            elif cmd.startswith("set_ocr_model:"):
-                self._set_ocr_model_now(cmd.split(":", 1)[1])
-            elif cmd == "quit":
-                self._root.destroy()
+        """Main-thread polling loop that shows one popup at a time.
 
-        if not self._popup_active:
-            try:
-                path = self._popup_queue.get_nowait()
-            except queue.Empty:
-                path = None
-            if path is not None:
-                self._popup_active = True
+        This is the app's heartbeat: the ONLY place a queued download becomes
+        a popup, and the ONLY caller of ``_root.after(_POPUP_POLL_MS, ...)``
+        that keeps the loop alive. An exception escaping ANY step below used
+        to skip that reschedule and kill the loop for good — the app kept
+        running, the watcher kept queuing files and OCR kept reading them,
+        but no popup ever appeared again until a restart (the user's
+        "recently it wasn't opening, but works now" report). Every step is
+        therefore guarded, and the reschedule is in a ``finally`` so the loop
+        survives a bug anywhere in it.
+        """
+        try:
+            # Drain tray/background commands on the main thread. One failing
+            # command must not swallow the rest of the queue.
+            while True:
                 try:
-                    self._show_popup(path)
-                except Exception as exc:  # never wedge the popup loop
-                    print(f"[filepicker] popup error: {exc}")
-                finally:
-                    self._popup_active = False
-        self._maybe_install_update()
-        self._warn_config_blocked()
-        self._root.after(_POPUP_POLL_MS, self._poll_popups)
+                    cmd = self._ui_commands.get_nowait()
+                except queue.Empty:
+                    break
+                try:
+                    if cmd == "check_update":
+                        self._check_update_now()
+                    elif cmd == "force_sync":
+                        self._force_sync_now()
+                    elif cmd == "push_config":
+                        self._push_config_now()
+                    elif cmd == "toggle_startup":
+                        self._toggle_auto_start()
+                    elif cmd == "change_watch":
+                        self._change_watch_folder()
+                    elif cmd.startswith("set_ocr_model:"):
+                        self._set_ocr_model_now(cmd.split(":", 1)[1])
+                    elif cmd == "quit":
+                        self._quitting = True
+                        self._root.destroy()
+                except Exception as exc:
+                    print(f"[filepicker] tray command {cmd!r} error: {exc}")
+
+            if not self._popup_active:
+                try:
+                    path = self._popup_queue.get_nowait()
+                except queue.Empty:
+                    path = None
+                if path is not None:
+                    self._popup_active = True
+                    try:
+                        self._show_popup(path)
+                    except Exception as exc:  # never wedge the popup loop
+                        print(f"[filepicker] popup error: {exc}")
+                        # The file could not be shown; say so instead of
+                        # leaving it looking like a silent miss, and keep the
+                        # loop alive for the next one.
+                        name = getattr(path, "name", str(path))
+                        try:
+                            self._set_status(
+                                f"Could not open the popup for {name} "
+                                f"({exc}) — the file is still in the watch "
+                                f"folder."
+                            )
+                        except Exception:
+                            pass
+                    finally:
+                        self._popup_active = False
+            try:
+                self._maybe_install_update()
+            except Exception as exc:
+                print(f"[filepicker] update apply error: {exc}")
+            try:
+                self._warn_config_blocked()
+            except Exception as exc:
+                print(f"[filepicker] config warning error: {exc}")
+        finally:
+            # ALWAYS reschedule: losing this one call is what stopped every
+            # later popup from ever appearing. Skipped only on an explicit quit
+            # (the root is being destroyed, so rescheduling would just error).
+            if not getattr(self, "_quitting", False):
+                try:
+                    self._root.after(_POPUP_POLL_MS, self._poll_popups)
+                except Exception as exc:
+                    print(f"[filepicker] could not reschedule popup polling: "
+                          f"{exc}")
 
     def _warn_config_blocked(self) -> None:
         """Tell the user — once — when the catalog cannot be written.
@@ -430,7 +479,7 @@ class FilePickerController:
             config=self.config,
             file_path=path,
             on_submit=self._handle_submit,
-            on_skip=self._handle_skip,
+            on_skip=lambda p=path: self._handle_skip(p),
             on_skip_all=lambda p=path: self._handle_skip_all(p),
             ocr_pool=self._ocr_pool,
         )
@@ -616,8 +665,31 @@ class FilePickerController:
 
         threading.Thread(target=run, name="filepicker-organize", daemon=True).start()
 
-    def _handle_skip(self) -> None:
+    def _forget_handoff(self, path: Path) -> None:
+        """Tell the watcher a path can be handed off again.
+
+        The watcher remembers a path was handed off so modified events for the
+        same download never open a second popup. A Skip deliberately leaves
+        the file in the watch folder, so no delete event ever clears that
+        memory: the next scan that re-used the same name (the user's scanner
+        always writes dc.pdf / des.pdf / desc.pdf) was then silently ignored
+        and its popup never opened until FilePicker was restarted. Clearing it
+        on Skip (and after a save removed the original) makes the next
+        document at that path pop up normally.
+        """
+        watcher = getattr(self, "_watcher", None)
+        forget = getattr(watcher, "forget", None)
+        if forget is None:
+            return
+        try:
+            forget(Path(path))
+        except Exception as exc:
+            print(f"[filepicker] could not re-arm watcher for {path}: {exc}")
+
+    def _handle_skip(self, path=None) -> None:
         self._set_status("Skipped — file left untouched in watch folder.")
+        if path is not None:
+            self._forget_handoff(Path(path))
 
     def _skip_all_pending(self, current_path: Path) -> List[Path]:
         """Collect and clear every pending popup file (current + queued).
@@ -653,6 +725,10 @@ class FilePickerController:
             for p in paths:
                 if self._delete_original(p):
                     removed += 1
+                # Re-arm the path whatever happened: a file still locked in the
+                # folder must be able to pop up again when re-scanned, and a
+                # deleted one can be re-written at any moment.
+                self._forget_handoff(p)
             if removed == len(paths):
                 self._set_status(
                     f"Skipped all — {removed} file(s) removed from watch folder."
@@ -676,7 +752,16 @@ class FilePickerController:
             # succeeded. On Windows the file may briefly be "in use" by another
             # program, so retry for a short while before giving up.
             if not self._delete_original(source):
+                # The original is still in the watch folder (locked by another
+                # program). Re-arm its path so the next scan that reuses the
+                # name — or a later retry — is still handed off.
+                self._forget_handoff(source)
                 return
+            # The original is gone, so a later download may re-use this name:
+            # clear the watcher's hand-off memory explicitly (a network drive
+            # can miss the delete event, and a re-used name would otherwise
+            # never open its popup).
+            self._forget_handoff(source)
             # The file was saved — only now may config changes made while
             # filling the popup (new sites/clients/materials/...) be pushed
             # to GitHub ("no config push unless a file is saved").
