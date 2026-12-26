@@ -930,6 +930,28 @@ def _claude_command(exe: str, args: List[str]) -> List[str]:
     return [exe, *args]
 
 
+def _claude_run_kwargs(timeout: float) -> Dict[str, Any]:
+    """subprocess.run kwargs for the Claude CLI.
+
+    On Windows the CLI (and its ``cmd /c`` wrapper) is a console program.
+    Launched from the windowed app it can pick up a console control event —
+    Ctrl+C, the console window closing, the child being terminated — and die
+    with exit 129 right after the popup is skipped/closed (seen live
+    2026-12-15, both de.pdf and dea.pdf). CREATE_NO_WINDOW gives it no console
+    to be closed out from under it; it is the same flag updater.py and
+    startup.py already pass to their hidden children. Non-Windows runs get no
+    extra kwarg (Linux has no CREATE_NO_WINDOW attribute).
+    """
+    kwargs: Dict[str, Any] = {
+        "capture_output": True,
+        "timeout": timeout,
+    }
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if flags:
+        kwargs["creationflags"] = flags
+    return kwargs
+
+
 def _claude_image_file(data_url: str) -> Optional[Path]:
     """Write the rendered page to a temp file the CLI can attach via @path."""
     try:
@@ -995,8 +1017,8 @@ def _extract_via_claude_cli(
         cmd = _claude_command(exe, args)
         remaining = max(5.0, deadline - time.monotonic())
         try:
-            proc = subprocess.run(cmd, capture_output=True,
-                                  timeout=min(timeout, remaining))
+            proc = subprocess.run(
+                cmd, **_claude_run_kwargs(min(timeout, remaining)))
         except subprocess.TimeoutExpired:
             return fail(f"claude CLI timed out after {min(timeout, remaining):.0f}s")
         except OSError as exc:

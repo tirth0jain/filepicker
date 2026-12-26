@@ -225,16 +225,19 @@ def build_filename(
     codes = material_shortcodes(selected_materials, materials_map)
     company_code = company_initials(company, initials_map)
 
-    stem = "-".join(
-        [
-            company_code,
-            sanitize(doc_type),
-            fy,
-            sanitize(serial),
-            sanitize(site_name),
-            codes,
-        ]
-    )
+    parts = [
+        company_code,
+        sanitize(doc_type),
+        fy,
+        sanitize(serial),
+        sanitize(site_name),
+    ]
+    # A document always has at least one material; if a caller passes none,
+    # omit the segment rather than leaving a dangling "-" in the filename
+    # (the popup and controller refuse to save an empty selection anyway).
+    if codes:
+        parts.append(codes)
+    stem = "-".join(parts)
     ext = extension.lstrip(".") if extension else ""
     return f"{stem}.{ext}" if ext else stem
 

@@ -3756,6 +3756,19 @@ class FilePickerPopup:
                     return
             except Exception:
                 pass
+        # A delivery note always carries at least one material. Saving with none
+        # leaves a dangling "-" in the filename ("...-Lodha Matunga-.pdf") and
+        # makes the filed copy impossible to find by material, so stop before
+        # any side effect (config push, new site, leave the popup open).
+        if not [m for m in self._selected_materials if str(m).strip()]:
+            self.preview_label.configure(
+                text="⚠ Please select at least one Material",
+                text_color=_DANGER)
+            try:
+                self._material_canvas.yview_moveto(0)
+            except Exception:
+                pass
+            return
         # Name MAPPING also applies at save time: a mapped name typed or selected
         # manually lands in the target's folder, exactly like OCR would.
         try:

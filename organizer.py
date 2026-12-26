@@ -12,6 +12,7 @@ And, when the Doc Type is ``DC``, an extra copy is placed into::
 
 from __future__ import annotations
 
+import re
 import shutil
 import threading
 from dataclasses import dataclass, field
@@ -121,6 +122,12 @@ def serial_scan_dirs(request: OrganizeRequest) -> List[Path]:
     found when the same one arrives as *Submitted* (the status is a folder, not
     a document property). For a ``DC`` the ``All DC`` copy of the same document
     counts too: it holds the same serial for the same company.
+
+    ``All DC`` is shared by every client of the company and its path carries
+    no client or site, so :func:`serial_duplicate_paths` only accepts an
+    ``All DC`` hit when the filename also names the requested site (see
+    :func:`_all_dc_copy_matches_site`). Another client's or another site's
+    document that merely shares the serial number is NOT this document.
     """
     root = Path(request.root)
     dirs = [
@@ -133,6 +140,85 @@ def serial_scan_dirs(request: OrganizeRequest) -> List[Path]:
     if request.doc_type.strip().upper() == "DC":
         dirs.append(root / fn.sanitize(request.company) / "All DC")
     return dirs
+
+
+def _all_dc_copy_matches_site(request: OrganizeRequest, path: Path) -> bool:
+    """True when an ``All DC`` filename carries this request's site.
+
+    A document's ``All DC`` copy keeps the same site in its name
+    (``...<serial>-<site>-<materials>.pdf``), so the site is the one
+    discriminator available in the shared folder. Serial numbers are NOT
+    unique across sites/clients — Cowtown's DC 739 at ``LODHA - BRADBURY``
+    and SWAYAM's DC 739 at ``Monte South -T-A`` are two different delivery
+    notes (and the same-client NCP WADALA vs Lodha Malad both carried 760).
+    Matching on the serial alone deleted the wrong client's All DC copy.
+    """
+    serial = fn.sanitize(str(request.serial or "")).strip()
+    site = fn.sanitize(str(request.site or "")).strip()
+    if not serial or not site:
+        return False
+    tail = fn.serial_in_filename(path.name)
+    if not tail:
+        return False
+    # The filename is "<serial>-<site>-<material codes>". Cut off the serial
+    # first (it may itself contain a dash), then the material code block
+    # (joined with "+" and never containing a dash).
+    m = re.match(re.escape(serial) + r"-(.*)$", tail, re.IGNORECASE)
+    if not m:
+        return False
+    rest = m.group(1).strip()
+    if not rest:
+        return False
+    # Material shortcodes are the last dash-separated token ("AL1",
+    # "FA1+SS1+CO1"); the site itself may contain dashes. Unusual material
+    # codes are tolerated by just removing the final token if it looks like
+    # an alnum code block.
+    site_part = rest
+    if (re.fullmatch(r"[A-Za-z][A-Za-z0-9]*(?:\+[A-Za-z][A-Za-z0-9]*)*",
+                     rest.rsplit("-", 1)[-1])
+            and rest.rsplit("-", 1)[-1].lower().endswith("1")):
+        site_part = rest.rsplit("-", 1)[0].strip()
+    if not site_part:
+        return False
+    try:
+        import config as config_mod
+        rest_tokens = config_mod.normalize_site_name(site_part).split()
+        # A lettered tower still discriminates: "Monte South T-A" must never
+        # match an All DC copy of "Monte South -TB" through the stripped
+        # "monte south" form.
+        want_tower = _letter_tower_suffix(config_mod.normalize_site_name(
+            config_mod._strip_floor_designators(site)).split())
+        stored_tower = _letter_tower_suffix(rest_tokens)
+        if want_tower and stored_tower and want_tower != stored_tower:
+            return False
+        forms = config_mod._match_forms(site)
+        for form in forms:
+            want = form.split()
+            if not want or len(want) > len(rest_tokens):
+                continue
+            if all(config_mod._site_tokens_near(a, b)
+                   for a, b in zip(want, rest_tokens)):
+                return True
+        return False
+    except Exception:
+        return site_part.casefold() == site.casefold()
+
+
+def _letter_tower_suffix(tokens) -> Optional[str]:
+    """The letter of a trailing lettered tower ("T-A"/"Tower B"), if any.
+
+    Numbers ("T6") are deliberately not included: those are tolerated as
+    designator noise; only Tower-A vs Tower-B is a real place difference.
+    """
+    if not tokens:
+        return None
+    last = tokens[-1]
+    if (len(last) == 1 and last.isalpha() and len(tokens) >= 2
+            and tokens[-2] in ("t", "tower", "wing", "block")):
+        return last
+    if len(last) == 2 and last[0] == "t" and last[1].isalpha():
+        return last[1]
+    return None
 
 
 def serial_duplicate_paths(request: OrganizeRequest) -> List[Path]:
@@ -151,7 +237,10 @@ def serial_duplicate_paths(request: OrganizeRequest) -> List[Path]:
     if not serial:
         return []      # nothing to compare on
     found: List[Path] = []
+    all_dc_dir = (Path(request.root) / fn.sanitize(request.company)
+                  / "All DC")
     for folder in serial_scan_dirs(request):
+        in_all_dc = Path(folder) == all_dc_dir
         try:
             if not folder.is_dir():
                 continue
@@ -162,6 +251,12 @@ def serial_duplicate_paths(request: OrganizeRequest) -> List[Path]:
                 except OSError:
                     continue
                 if fn.filename_has_serial(path.name, serial):
+                    # All DC is shared across clients/sites: a serial hit
+                    # there is only this document when the filename names
+                    # the same site.
+                    if in_all_dc and not _all_dc_copy_matches_site(
+                            request, path):
+                        continue
                     found.append(path)
         except OSError as exc:
             print(f"[organizer] serial duplicate scan failed in {folder}: {exc}")

@@ -586,13 +586,25 @@ class FilePickerController:
         # The user answers: Keep Both / Replace Old / Skip New File. Runs on
         # the main thread while _popup_active is still True, so no other popup
         # can appear above the question dialog.
+        # A document always has a material; an empty payload must never reach
+        # the organizer (it would produce a dangling "-" in the filename).
+        materials = [m for m in (payload.get("materials") or [])
+                     if str(m).strip()]
+        if not materials:
+            print(f"[filepicker] not saving {payload.get('file_path')}: "
+                  "no material selected")
+            try:
+                self._set_status("Not saved — select at least one Material.")
+            except Exception:
+                pass
+            return
         request = OrganizeRequest(
             source=payload["file_path"],
             company=payload["company"],
             client=payload["client"],
             site=payload["site"],
             doc_type=payload["doc_type"],
-            materials=payload["materials"],
+            materials=materials,
             materials_map=self.config.materials,
             serial=payload["serial"],
             # Financial year read from the document's Delivery Note No. and

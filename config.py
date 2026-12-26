@@ -1014,6 +1014,14 @@ _UNIT_WORD_MIN_FUZZY = 5
 
 def _close_unit_word(token: str) -> bool:
     """True when *token* looks like a misspelled/plural unit word."""
+    # A token that still carries a bracket is part of a bracketed tail
+    # ("(Tower-B)" in "Raheja Solaris (Tower-B)"), not a misspelled unit
+    # word: "towerb" is one edit from "tower" and used to peel the
+    # bracket even when brackets=False, collapsing Tower-A/Tower-B to the
+    # same place. Bracketed designators are handled by the bracket rule
+    # above, where brackets=True only.
+    if "(" in token or ")" in token:
+        return False
     # Strip punctuation FIRST: the token may still carry the closing bracket
     # of a group ("House)" from "Ncp (Club House)"). Compared raw, "house)"
     # is one edit from "house" — the fuzzy rule then "corrected" it and
@@ -1033,6 +1041,31 @@ def _close_unit_word(token: str) -> bool:
 _BRACKETED_TAIL_RE = re.compile(r"\(\s*([^()]*?)\s*\)\s*$")
 
 
+# FLOOR / LEVEL designators: "40th Floor", "Floor 40", "Level 33,34 & 37",
+# "33rd & 34th Floor", "40 Floor". A floor number and the word "Floor" are
+# not part of a site's name — the user's report: "Monte South T-A (40th
+# Floor)" is the site "Monte South -T-A" (the tower is the place; the floor
+# is only where the delivery went). Unlike a bracketed TOWER ("Raheja
+# Solaris (Tower-A)"), a floor expression never distinguishes two catalog
+# sites, so it may be dropped even inside brackets when matching.
+_FLOOR_WORDS = r"(?:floor|level|storey|story|flr)"
+_FLOOR_NUM = r"[0-9]+(?:st|nd|rd|th)?"
+_FLOOR_LIST = _FLOOR_NUM + r"(?:\s*(?:,|/|&|and|-)\s*" + _FLOOR_NUM + r")*"
+_FLOOR_TAIL_CORE = (
+    r"(?:"
+    + _FLOOR_WORDS + r"\.?\s*[-:#]?\s*(?:no\.?\s*)?" + _FLOOR_LIST
+    + r"|[0-9]+(?:st|nd|rd|th)(?:\s*(?:,|/|&|and|-)\s*" + _FLOOR_NUM
+    + r")*(?:\s+" + _FLOOR_WORDS + r")?"
+    + r"|" + _FLOOR_LIST + r"\s+" + _FLOOR_WORDS
+    + r")"
+)
+# The whole value is nothing but a floor expression.
+_FLOOR_DESIGNATOR_RE = re.compile(r"(?i)^\s*" + _FLOOR_TAIL_CORE + r"\s*$")
+# A floor expression at the END of a longer name, with its separator.
+_FLOOR_TAIL_RE = re.compile(
+    r"(?i)(?:\s*[-\u2013\u2014/]\s*|\s+)" + _FLOOR_TAIL_CORE + r"\s*$")
+
+
 # How many designator pieces may be peeled off one name. "Lodha Nibm-T6 Pent
 # House" needs three ("House", "Pent", "T6"); the cap keeps a pathological
 # value from being chipped away to nothing.
@@ -1050,9 +1083,15 @@ def _peel_one_designator(raw: str, brackets: bool = True) -> str:
     Returns *raw* unchanged when there is nothing to drop, so callers can loop
     until the value settles.
     """
+    if _FLOOR_DESIGNATOR_RE.match(raw):
+        # The whole value is a floor expression ("33rd & 34th Floor"): there
+        # is no place name to keep, and the tail rule below must not peel
+        # only "34th Floor" and leave "33rd &" behind.
+        return raw
     if brackets:
         m = _BRACKETED_TAIL_RE.search(raw)
-        if m and is_designator_only(m.group(1)):
+        if m and (is_designator_only(m.group(1))
+                  or _close_unit_word(m.group(1))):
             peeled = raw[:m.start()].rstrip(_PEEL_TRIM)
             if peeled:
                 return peeled
@@ -1067,6 +1106,12 @@ def _peel_one_designator(raw: str, brackets: bool = True) -> str:
         m = rx.search(raw)
         if m:
             matches.append(m)
+    # "Monte South T-A 40th Floor" (written without brackets): the whole
+    # floor expression goes, not just the trailing word "Floor" (which would
+    # leave a dangling "40th" in the site name).
+    floor_match = _FLOOR_TAIL_RE.search(raw)
+    if floor_match:
+        matches.append(floor_match)
     for m in sorted(matches, key=lambda mm: mm.start()):
         out = raw[:m.start()].rstrip(_PEEL_TRIM)
         if not out:
@@ -1128,6 +1173,33 @@ def _strip_trailing_dash_designator(name, brackets: bool = True) -> str:
     return raw
 
 
+def _strip_floor_designators(raw: str) -> str:
+    """Drop a trailing floor/level expression, bracketed or not.
+
+    Only a floor is removed ("40th Floor", "Floor 40", "Level 33,34 & 37"); a
+    bracketed tower ("Raheja Solaris (Tower-A)") is left untouched, so floor
+    noise can be ignored when matching without collapsing the two Raheja
+    towers.
+    """
+    value = str(raw or "").strip()
+    for _ in range(_DESIGNATOR_PEEL_LIMIT):
+        m = _BRACKETED_TAIL_RE.search(value)
+        if m and _FLOOR_DESIGNATOR_RE.match(m.group(1)):
+            peeled = value[:m.start()].rstrip(_PEEL_TRIM)
+            if not peeled:
+                break
+            value = peeled
+            continue
+        m = _FLOOR_TAIL_RE.search(value)
+        if m:
+            peeled = value[:m.start()].rstrip(_PEEL_TRIM)
+            if peeled:
+                value = peeled
+                continue
+        break
+    return value
+
+
 def is_designator_only(name) -> bool:
     """True when *name* is NOTHING but a unit designator.
 
@@ -1139,6 +1211,10 @@ def is_designator_only(name) -> bool:
     raw = str(name).strip()
     if not raw:
         return False
+    if _FLOOR_DESIGNATOR_RE.match(raw):
+        # "40th Floor", "Floor 40", "Level 33,34 & 37" — a floor is not a
+        # place name.
+        return True
     if normalize_site_name(raw) in _UNIT_WORDS:
         # A lone unit word ("Tower", "Wing", "Block") is designator-only.
         return True
@@ -1184,6 +1260,9 @@ def _match_forms(name: str) -> tuple:
         _strip_trailing_dash_designator(raw, brackets=False))
     if dashless and dashless != norm and dashless not in forms:
         forms.append(dashless)
+    floorless = normalize_site_name(_strip_floor_designators(raw))
+    if floorless and floorless != norm and floorless not in forms:
+        forms.append(floorless)
     return tuple(forms)
 
 
@@ -1354,7 +1433,8 @@ def _peel_to_name(candidate, clean_name) -> bool:
             return False
     for token in cand[len(words):]:
         if (token.isdigit() or _DESIGNATOR_TOKEN_RE.match(token)
-                or token in _UNIT_WORDS or _close_unit_word(token)):
+                or token in _UNIT_WORDS or _close_unit_word(token)
+                or bool(_FLOOR_DESIGNATOR_RE.match(token))):
             continue
         return False
     return True

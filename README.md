@@ -18,7 +18,9 @@ Built with **Python 3.10+**, **customtkinter** (modern dark UI) and **watchdog**
 - **Metadata popup** — a top-most modal dialog showing the target file banner,
   Company / Site dropdowns (with an inline *Add New Site* flow), Document Type,
   Material multi-select (with *Add Material*), Financial Year, Serial Number, a
-  *Received Copy* checkbox, and a live filename preview.
+  *Received Copy* checkbox, and a live filename preview. **At least one
+  material must be selected before saving** — a delivery note always carries a
+  material, and an empty selection would leave a dangling `-` in the filename.
 - **File preview** — a **👁 Preview** button in the popup expands the window to
   the right and shows the file preview **embedded in the same window** (no
   separate window). Click **✕ Close Preview** to collapse it back:
@@ -91,8 +93,11 @@ document is already there — in **two** ways:
   year, the other status folder), which a name check cannot see. The scan covers
   the whole Doc Type folder, so a document filed as *Received* is found when the
   same one arrives as *Submitted*; for a **DC** the company's `All DC` copy
-  counts too. Nothing else is searched — not another site, not another client,
-  not another Doc Type.
+  counts too, **but only when its filename names the same site** — `All DC` is
+  shared by every client and serial numbers repeat across clients/sites, so a
+  same-serial file there belonging to another site/client is a different
+  delivery note, not a duplicate. Nothing else is searched — not another site,
+  not another client, not another Doc Type.
 
 The question then offers three answers:
 
@@ -344,6 +349,10 @@ unit type is one designator, so `Lodha Nibm-T6 Pent House` (and `Penthouse`,
 "Lodha Nibm-T6 Pent". While a bare trailing letter is still part of the
 name (`Site A` is never `Site B`), `Parc-V` stays `Parc-V` and a bracket
 holding a real name is left alone (`Acme Ozobe(Bellavista)`, `L & T (Retail)`).
+**Floor / level words are designators too** — `(40th Floor)`, `Floor 40`,
+`Level 33,34 & 37`, `33rd & 34th Floor` are dropped, so `Monte South T-A
+(40th Floor)` resolves to the existing catalog site `Monte South -T-A` instead
+of creating a new site (the tower itself stays part of the name).
 A bracketed tower is only dropped when the value as printed matches nothing:
 `Raheja Solaris (Tower-A)` and `Raheja Solaris (Tower-B)` are two different
 sites, so a Tower-B note keeps its B. When several catalog sites are near-same
@@ -436,6 +445,9 @@ can also read through the Claude Code CLI itself — **no API key and no key
 file**: install Claude Code, run `claude` once and sign in (the browser flow,
 once per PC), then pick **Claude Haiku (Claude Code)** in the tray. The
 rendered page is attached to a single `claude -p` call on your subscription.
+On Windows the CLI runs with `CREATE_NO_WINDOW` so no console window is
+created for it — a Ctrl+C / console close can no longer kill a read with exit
+129 (which used to appear right after skipping a popup).
 If the CLI is missing or logged out, the log says exactly that ("claude CLI
 not found…" / "claude CLI is not signed in — run `claude` once and sign in").
 Switching to it — and back to CommandCode — is one tray click, per person.
@@ -492,7 +504,9 @@ specific) and **not** Stainless Steel as well; comma-, newline-, semicolon-,
 pipe- or bullet-separated headings each contribute their own single material.
 A new read replaces the materials the *previous* read selected (that is how a
 retry fixes a wrong list); materials you picked or unticked yourself are kept,
-and one you unticked is never put back.
+and one you unticked is never put back. **Save is blocked until at least one
+material is ticked** (a note with no match waits for you to pick one; the
+filename's material code is never left empty).
 
 ## Usage
 
