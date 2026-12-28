@@ -515,7 +515,7 @@ filename's material code is never left empty).
 
 FilePicker is a hidden tray app with no window of its own, so double-clicking
 `FilePicker.exe` again is a natural reaction when a popup is not visible. Since
-**0.6.56**:
+**0.6.57**:
 
 * **Only one copy runs per Windows user.** A second launch does not start a
   second folder watcher, OCR pool or popup queue. Instead it leaves a **wake
@@ -531,6 +531,12 @@ FilePicker is a hidden tray app with no window of its own, so double-clicking
   **takes over** and the stuck old process exits itself (`took over from an
   unresponsive FilePicker`). A second launch within 8 s of a healthy copy is
   treated as "show me the popup", not as a takeover.
+* **Launching a newer build replaces the running older one.** The lock records
+  the owner's version. Start 0.6.57 while an older 0.6.5x copy still runs and
+  the new copy takes over (the old one hands over any pending popup file and
+  exits) instead of being told "already running" and exiting itself. Same- or
+  newer-version copies are still woken rather than duplicated. (Copies older
+  than 0.6.55 do not use the lock at all — end those once in Task Manager.)
 * **A takeover does not strand the file.** The stuck copy's monitor thread
   records the pending popup file(s) in `instance.handoff` just before it
   exits, and the new copy queues them on startup (`resuming 1 file(s) handed

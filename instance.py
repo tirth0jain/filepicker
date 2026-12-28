@@ -39,6 +39,8 @@ import time
 from pathlib import Path
 from typing import Callable, Optional, Tuple
 
+from version import VERSION as _VERSION
+
 # How long a heartbeat may be missing before the owner counts as unresponsive.
 # The UI thread ticks this every second (see _heartbeat_tick), so a fresh owner
 # is never near this limit; a blocked UI thread crosses it quickly enough that
@@ -61,6 +63,22 @@ _HANDOFF = False
 # The process's live SingleInstance (set by main()), so the updater can release
 # / reclaim THIS process's lock/token without knowing it.
 _CURRENT: Optional["SingleInstance"] = None
+
+
+def _parse_version(text: str) -> tuple:
+    """``0.6.57`` -> (0, 6, 57); unparsable parts count as 0."""
+    out = []
+    for part in str(text or "").strip().lstrip("vV").split("."):
+        digits = ""
+        for ch in part:
+            if ch.isdigit():
+                digits += ch
+            else:
+                break
+        out.append(int(digits) if digits else 0)
+    while len(out) < 3:
+        out.append(0)
+    return tuple(out[:3])
 
 
 def _pid_alive(pid) -> bool:
@@ -164,7 +182,8 @@ def reclaim_current_lock() -> bool:
     if inst is None:
         return False
     _write_json(inst.path, {
-        "pid": inst.pid, "started": time.time(), "token": inst.token})
+        "pid": inst.pid, "started": time.time(), "token": inst.token,
+        "version": _VERSION})
     return inst.owns()
 
 
@@ -319,6 +338,14 @@ class SingleInstance:
         sending a wake request). When the previous heartbeat is stale (or there
         is no lock), this process takes ownership and ``previous_owner`` is the
         stale one, if any.
+
+        A **newer build launched while an older one is still running takes
+        over**: people update FilePicker by extracting the new release into a
+        new folder and launching it. If the lock belongs to an OLDER version
+        (or to a pre-version build such as 0.6.55), the old copy must not keep
+        the new one from starting — the old process's monitor hands its pending
+        files over and exits. A same-version or newer copy is left running and
+        woken instead.
         """
         now = time.time()
         previous, age = self._owner()
@@ -328,8 +355,14 @@ class SingleInstance:
             # Task Manager, a hard kill) is not a live instance: take over at
             # once instead of making the user wait out the stale timeout.
             if _pid_alive(previous.get("pid", 0)):
-                return False, previous, age
-        payload = {"pid": self.pid, "started": now, "token": self.token}
+                owner_version = str(previous.get("version") or "")
+                # No version field = written by 0.6.55 or earlier -> older.
+                if owner_version and _parse_version(owner_version) \
+                        >= _parse_version(_VERSION):
+                    return False, previous, age
+                # Else: an older release is holding the lock -> take over below.
+        payload = {"pid": self.pid, "started": now, "token": self.token,
+                   "version": _VERSION}
         if not _write_json(self.path, payload):
             # Cannot write the lock folder (read-only install, odd permissions):
             # run unguarded rather than refusing to start.
@@ -405,6 +438,7 @@ class SingleInstance:
                             "pid": self.pid,
                             "started": time.time(),
                             "token": self.token,
+                            "version": _VERSION,
                         })
                         continue
                     if data.get("token") != self.token:
