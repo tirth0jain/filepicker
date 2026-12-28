@@ -1,0 +1,4 @@
+# FilePicker logs — rolling 3-day window, all copies merged, oldest first.
+# Last sync: 2026-12-28 11:05 UTC · FilePicker 0.6.58 · sources: FilePicker.log + FilePicker.trace.log
+# Times are local to the PC that wrote each line. Trace `ui heartbeat` lines are thinned to one per 10 min.
+# Full file: https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log
