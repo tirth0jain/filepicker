@@ -35,6 +35,7 @@ from ocr import MAX_CONCURRENT_OCR as _OCR_MAX
 from organizer import (OrganizeRequest, organize, output_paths,
                        serial_duplicate_paths)
 from popup import FilePickerPopup, ask_duplicate_action
+from trace_log import trace
 from version import VERSION
 from watcher import DownloadWatcher
 
@@ -125,10 +126,25 @@ def _setup_file_logging() -> None:
         class _Writer:
             def __init__(self, level):
                 self.level = level
+                self._broken = False
 
             def write(self, msg):
-                if msg and msg.strip():
-                    logging.log(self.level, msg.strip())
+                # A log write must NEVER take the popup path down with it: a
+                # locked/full log file, or an error inside the logging handler,
+                # used to make print() raise — which aborted _show_popup before
+                # the window was created ("OCR ran but no popup appeared").
+                try:
+                    if msg and msg.strip():
+                        logging.log(self.level, msg.strip())
+                except Exception:
+                    if not self._broken:
+                        self._broken = True
+                        try:
+                            from trace_log import trace as _trace
+                            _trace("WARNING: main log write failed — continuing "
+                                   "without FilePicker.log (see trace log)")
+                        except Exception:
+                            pass
 
             def flush(self):
                 pass
@@ -137,6 +153,13 @@ def _setup_file_logging() -> None:
         sys.stderr = _Writer(logging.ERROR)  # type: ignore
         print(f"[filepicker] logging to {log_file} v{VERSION} "
               f"shared={shared} frozen={getattr(sys,'frozen',False)} pid={os.getpid()}")
+        trace(f"=== start v{VERSION} pid={os.getpid()} log={log_file} "
+              f"shared={shared} ===")
+        try:
+            from trace_log import trace_path
+            print(f"[filepicker] popup trace log: {trace_path()}")
+        except Exception:
+            pass
     except Exception as exc:
         try:
             print(f"[filepicker] log setup failed: {exc}")
@@ -234,6 +257,13 @@ class FilePickerController:
         self._popup_active_since: Optional[float] = None
         self._popup_building_path: Optional[Path] = None
         self._wake_checked_at = 0.0
+        # Wake requests are polled (and the instance heartbeat written) by a
+        # dedicated I/O thread — no %LOCALAPPDATA% file I/O on the popup loop.
+        self._wake_age: Optional[float] = None
+        self._instance_io_thread: Optional[threading.Thread] = None
+        self._popup_build_failures: Dict[Path, int] = {}
+        self._scan_results: "queue.Queue" = queue.Queue()
+        self._trace_beat = 0
         self._watchdog_stop = threading.Event()
         self._watchdog_logged: Dict[str, float] = {}
         self._pending_update = None  # (update_dict, staged_path) awaiting install
@@ -360,6 +390,7 @@ class FilePickerController:
         # "queued, but the popup loop never got to it" (see _watchdog_loop).
         print(f"[filepicker] file ready: {path.name} — queued for popup "
               f"({self._popup_queue.qsize()} waiting)")
+        trace(f"file ready: {path.name} (queued, waiting={self._popup_queue.qsize()})")
         # OCR starts the moment the file lands: the FIRST file — the one whose
         # popup opens first — is read on its own so the popup the user is
         # looking at fills in as fast as possible, and the rest of the batch is
@@ -387,7 +418,7 @@ class FilePickerController:
         return True
 
     def _resume_recent_watch_folder(self, attempt: int = 1) -> None:
-        """Queue recent files that landed while FilePicker was not running.
+        """Start a BACKGROUND scan for files that landed while we were not running.
 
         The watcher only reacts to NEW file events, so a scan that arrived
         while the app was closed / restarting / updating (or that a wedged
@@ -398,18 +429,46 @@ class FilePickerController:
         the user (``skipmemory``; a new document at the same path has a
         different identity and does pop up).
 
-        Runs 1.5 s after the watcher starts (see ``run``), on the UI thread.
+        The directory walk, stat calls, lock probes and skip-memory reads run
+        in a daemon thread — a slow/disconnected network watch folder or a
+        stalled lock probe must never block the popup loop. Results are drained
+        on the UI thread by :meth:`_drain_scan_results` (called from
+        ``_poll_popups`` and ``_heartbeat_tick``).
+        """
+        if getattr(self, "_quitting", False):
+            return
+        threading.Thread(
+            target=self._startup_scan_worker, args=(attempt,),
+            name="filepicker-startup-scan", daemon=True).start()
+
+    def _startup_scan_worker(self, attempt: int) -> None:
+        """Worker-thread half of the startup scan (no Tk calls in here)."""
+        try:
+            found, waiting = self._scan_recent_watch_folder()
+        except Exception as exc:
+            trace(f"startup scan error: {exc!r}")
+            return
+        try:
+            self._scan_results.put((found, waiting, attempt))
+        except Exception:
+            pass
+
+    def _scan_recent_watch_folder(self):
+        """Return ``(found, waiting)`` — files to queue, and "still settling".
+
+        Safe to call off the UI thread (snapshots the queues, then does file
+        I/O only).
         """
         try:
             watch = Path(self._watch_dir or self.config.watch_directory)
         except Exception:
-            return
+            return [], False
         if not watch.is_dir():
-            return
+            return [], False
         try:
             from watcher import file_is_locked, is_temp_name
         except Exception:
-            return
+            return [], False
         now = time.time()
         seen: set = set()
 
@@ -419,19 +478,19 @@ class FilePickerController:
             except Exception:
                 pass
 
-        for p in self._file_order:
-            mark(p)
         try:
+            for p in list(self._file_order):
+                mark(p)
             for p in list(self._popup_queue.queue):
+                mark(p)
+            for p in list(getattr(self, "_handoff_paths", [])):
                 mark(p)
         except Exception:
             pass
-        for p in getattr(self, "_handoff_paths", []):
-            mark(p)
         try:
             entries = list(watch.iterdir())
         except OSError:
-            return
+            return [], False
         found: List[Path] = []
         waiting = False
         for path in entries:
@@ -465,28 +524,37 @@ class FilePickerController:
             except Exception:
                 pass
             found.append(path)
-        if waiting and attempt < _STARTUP_SCAN_RETRIES \
-                and not getattr(self, "_quitting", False):
-            try:
-                self._root.after(
-                    1500,
-                    lambda: self._resume_recent_watch_folder(attempt + 1))
-            except Exception:
-                pass
-        if not found:
-            return
         found.sort(key=lambda p: p.stat().st_mtime)
-        queued = 0
-        for path in found:
+        return found, waiting
+
+    def _drain_scan_results(self) -> None:
+        """Apply startup-scan results on the UI thread (non-blocking)."""
+        while True:
             try:
-                if self._queue_resumed(path):
-                    queued += 1
-            except Exception as exc:
-                print(f"[filepicker] could not resume {path.name}: {exc}")
-        if queued:
-            print(f"[filepicker] found {queued} recent file(s) in the watch "
-                  f"folder not yet handled — opening popup(s): "
-                  f"{', '.join(p.name for p in found)}")
+                found, waiting, attempt = self._scan_results.get_nowait()
+            except queue.Empty:
+                return
+            queued: List[Path] = []
+            for path in found:
+                try:
+                    if self._queue_resumed(path):
+                        queued.append(path)
+                except Exception as exc:
+                    print(f"[filepicker] could not resume {path.name}: {exc}")
+            if queued:
+                msg = (f"found {len(queued)} recent file(s) in the watch folder "
+                       f"not yet handled — opening popup(s): "
+                       f"{', '.join(p.name for p in queued)}")
+                print(f"[filepicker] {msg}")
+                trace(f"startup scan: {msg}")
+            if waiting and attempt < _STARTUP_SCAN_RETRIES \
+                    and not getattr(self, "_quitting", False):
+                try:
+                    self._root.after(
+                        1500,
+                        lambda a=attempt + 1: self._resume_recent_watch_folder(a))
+                except Exception:
+                    pass
 
     def pending_paths_for_handoff(self) -> List[Path]:
         """Files still waiting for their popup when this copy is taken over.
@@ -592,8 +660,10 @@ class FilePickerController:
             # reached mainloop() — and _watchdog_loop names where it is stuck.
             self._loop_started_at = self._last_poll_tick
             print("[filepicker] popup loop running (main loop started)")
+            trace("popup loop running (first poll)")
         try:
             self._check_wake()
+            self._drain_scan_results()
         except Exception as exc:
             print(f"[filepicker] wake check error: {exc}")
         try:
@@ -629,6 +699,8 @@ class FilePickerController:
                 except queue.Empty:
                     path = None
                 if path is not None:
+                    trace(f"poll: picked {path.name} from the popup queue "
+                          f"(loop tick {self._last_poll_tick:.3f})")
                     self._popup_active = True
                     try:
                         self._show_popup(path)
@@ -690,6 +762,8 @@ class FilePickerController:
     def _show_popup(self, path: Path) -> None:
         self._popups_shown += 1
         waiting = self._popup_queue.qsize()
+        trace(f"popup {self._popups_shown} start: {path.name} "
+              f"(waiting={waiting})")
         # Log the start FIRST, before anything that can raise or block: with
         # the popup invisible (or never built) the queue is blocked, and the
         # log then says which of the two happened instead of leaving a silent
@@ -708,6 +782,7 @@ class FilePickerController:
         except Exception as exc:
             # Never let the OCR safety net stop the popup itself from opening.
             print(f"[filepicker] OCR submit at popup open failed: {exc}")
+        shown = False
         try:
             popup = FilePickerPopup(
                 config=self.config,
@@ -719,13 +794,48 @@ class FilePickerController:
             )
             self._current_popup = popup
             self._popup_building_path = None
+            trace(f"popup {self._popups_shown} constructed: {path.name}; "
+                  f"entering show()")
             # Blocking until the modal is dismissed.
             popup.show()
+            shown = True
+            trace(f"popup {self._popups_shown} show() returned: {path.name}")
+        except Exception as exc:
+            if not shown:
+                # The window never opened: put the file back (a bounded retry)
+                # instead of silently dropping it from the queue.
+                try:
+                    self._requeue_failed_popup(path, exc)
+                except Exception:
+                    pass
+            raise
         finally:
             self._current_popup = None
             self._popup_building_path = None
             self._popup_active_since = None
+            trace(f"popup {self._popups_shown} closed: {path.name} "
+                  f"(shown={shown})")
             print(f"[filepicker] popup {self._popups_shown} closed ({path.name})")
+
+    def _requeue_failed_popup(self, path: Path, exc: Exception) -> None:
+        """Retry a file whose popup could not be created (bounded, delayed)."""
+        attempts = self._popup_build_failures.get(path, 0) + 1
+        self._popup_build_failures[path] = attempts
+        trace(f"popup failed for {path.name} (attempt {attempts}): {exc!r}")
+        if attempts > 3:
+            print(f"[filepicker] giving up on the popup for {path.name} after "
+                  f"{attempts} attempts ({exc}) — the file is still in the "
+                  f"watch folder")
+            return
+        print(f"[filepicker] popup for {path.name} failed ({exc}) — retrying "
+              f"in 1.5s")
+        try:
+            self._root.after(1500, lambda p=path: self._popup_queue.put(p))
+        except Exception:
+            try:
+                self._popup_queue.put(path)
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------
     # UI-thread heartbeat, wake requests and the liveness watchdog
@@ -741,15 +851,31 @@ class FilePickerController:
         try:
             self._last_ui_tick = time.monotonic()
             inst = getattr(self, "_instance", None)
-            if inst is not None:
+            # The instance I/O (lock heartbeat, wake file) runs on its own
+            # thread; only when no I/O thread was started (tests / direct
+            # controller use) do it here, so the popup loop never touches
+            # %LOCALAPPDATA% when it should not.
+            if inst is not None and self._instance_io_thread is None:
                 try:
                     inst.heartbeat(force=True)
                 except Exception:
                     pass
             try:
                 self._check_wake()
+                self._drain_scan_results()
             except Exception as exc:
                 print(f"[filepicker] wake check error: {exc}")
+            self._trace_beat += 1
+            if self._trace_beat % 15 == 0:
+                if self._last_poll_tick:
+                    trace(f"ui heartbeat: loop="
+                          f"{'yes' if self._loop_started_at else 'no'} "
+                          f"popup_active={self._popup_active} "
+                          f"waiting={self._waiting_files()} "
+                          f"poll_age="
+                          f"{time.monotonic() - self._last_poll_tick:.1f}s")
+                else:
+                    trace("ui heartbeat: no poll yet")
         finally:
             if not getattr(self, "_quitting", False):
                 try:
@@ -757,25 +883,58 @@ class FilePickerController:
                 except Exception:
                     pass
 
+    def _instance_io_loop(self) -> None:
+        """Heartbeat + wake polling OFF the UI thread (see _check_wake).
+
+        The lock heartbeat is only refreshed while the UI thread is actually
+        ticking (``_last_ui_tick`` fresh), so a wedged copy still goes stale
+        and a second launch can take over. Keeping this file I/O out of the UI
+        thread means a slow/antivirus-scanned ``%LOCALAPPDATA%`` can never
+        freeze the popup loop.
+        """
+        inst = getattr(self, "_instance", None)
+        if inst is None:
+            return
+        while not self._watchdog_stop.wait(0.75):
+            try:
+                if getattr(self, "_quitting", False):
+                    return
+                ui_tick = getattr(self, "_last_ui_tick", 0.0)
+                if ui_tick and (time.monotonic() - ui_tick) <= 2.5:
+                    inst.heartbeat(force=True)
+                age = inst.take_wake()
+                if age is not None and age <= _WAKE_MAX_AGE:
+                    self._wake_age = age
+            except Exception:
+                continue
+
     def _check_wake(self) -> None:
         """Bring the popup to the front when a second launch asked us to."""
         inst = getattr(self, "_instance", None)
         if inst is None:
             return
-        now = time.monotonic()
-        last = getattr(self, "_wake_checked_at", 0.0)
-        if now - last < 0.5:
-            return
-        self._wake_checked_at = now
-        try:
-            age = inst.take_wake()
-        except Exception:
-            return
+        if self._instance_io_thread is not None:
+            # Polled by _instance_io_loop; the UI thread only reads the flag.
+            age, self._wake_age = self._wake_age, None
+        else:
+            # No I/O thread (tests / direct controller use): poll here.
+            now = time.monotonic()
+            last = getattr(self, "_wake_checked_at", 0.0)
+            if now - last < 0.5:
+                return
+            self._wake_checked_at = now
+            try:
+                age = inst.take_wake()
+            except Exception:
+                return
         if age is None or age > _WAKE_MAX_AGE:
             return
         popup = self._current_popup
         print(f"[filepicker] wake request ({age:.1f}s old) from a second launch "
               f"— bringing the popup to the front")
+        trace(f"wake request ({age:.1f}s old): popup_open={popup is not None} "
+              f"building={getattr(self._popup_building_path, 'name', None)!r} "
+              f"waiting={self._waiting_files()}")
         if popup is not None:
             self._raise_open_popup(popup)
         elif self._popup_building_path is not None:
@@ -900,57 +1059,135 @@ class FilePickerController:
         ui_age = (now - self._last_ui_tick) if self._last_ui_tick \
             else (now - self._run_started_at)
         if ui_age >= _WATCHDOG_STALL_S:
-            self._watchdog_log(
-                "stall",
-                f"[filepicker] WATCHDOG: UI thread has not ticked for "
-                f"{ui_age:.0f}s — popup loop="
-                f"{'running' if self._loop_started_at else 'NOT started'}"
-                f", popup_active={self._popup_active}"
-                f", files waiting={self._waiting_files()}"
-                f", building="
-                f"{getattr(self._popup_building_path, 'name', None)!r}\n"
-                f"--- main thread stack ---\n{self._main_thread_stack()}"
-                f"\n--- end stack ---")
+            msg = (f"[filepicker] WATCHDOG: UI thread has not ticked for "
+                   f"{ui_age:.0f}s — popup loop="
+                   f"{'running' if self._loop_started_at else 'NOT started'}"
+                   f", popup_active={self._popup_active}"
+                   f", files waiting={self._waiting_files()}"
+                   f", building="
+                   f"{getattr(self._popup_building_path, 'name', None)!r}\n"
+                   f"--- main thread stack ---\n{self._main_thread_stack()}"
+                   f"\n--- end stack ---")
+            self._watchdog_log("stall", msg)
+            trace(f"WATCHDOG stall: ui_age={ui_age:.0f}s "
+                  f"popup_active={self._popup_active} "
+                  f"waiting={self._waiting_files()} "
+                  f"building={getattr(self._popup_building_path, 'name', None)!r}")
             return
         if self._loop_started_at is None \
                 and now - self._run_started_at >= 5.0:
-            self._watchdog_log(
-                "nostart",
-                f"[filepicker] WATCHDOG: main loop has not reached its "
-                f"first popup poll after "
-                f"{now - self._run_started_at:.0f}s\n"
-                f"--- main thread stack ---\n{self._main_thread_stack()}"
-                f"\n--- end stack ---")
+            msg = (f"[filepicker] WATCHDOG: main loop has not reached its "
+                   f"first popup poll after "
+                   f"{now - self._run_started_at:.0f}s\n"
+                   f"--- main thread stack ---\n{self._main_thread_stack()}"
+                   f"\n--- end stack ---")
+            self._watchdog_log("nostart", msg)
+            trace(f"WATCHDOG nostart: run_age={now - self._run_started_at:.0f}s")
             return
         if self._popup_active and self._popup_active_since:
             popup_age = now - self._popup_active_since
-            if popup_age < _WATCHDOG_POPUP_S:
-                return
-            popup = self._current_popup
-            if popup is None:
-                self._watchdog_log(
-                    "build",
-                    f"[filepicker] WATCHDOG: popup for "
-                    f"{getattr(self._popup_building_path, 'name', '?')} "
-                    f"has been under construction for "
-                    f"{popup_age:.0f}s (FilePickerPopup.__init__ has "
-                    f"not returned)\n"
-                    f"--- main thread stack ---\n"
-                    f"{self._main_thread_stack()}\n--- end stack ---")
-            else:
-                visible = getattr(popup, "_watch_visible", None)
-                state = getattr(popup, "_watch_state", "?")
-                if visible is False and state != "iconic":
-                    self._watchdog_log(
-                        "hidden",
-                        f"[filepicker] WATCHDOG: popup for "
-                        f"{getattr(popup, 'file_path', '?')} has been "
-                        f"active for {popup_age:.0f}s but its window "
-                        f"is NOT visible (state={state!r}, "
-                        f"hwnd={getattr(popup, '_watch_hwnd', 0)}) — "
-                        f"the visibility watchdog could not repair it\n"
-                        f"--- main thread stack ---\n"
-                        f"{self._main_thread_stack()}\n--- end stack ---")
+            if popup_age >= _WATCHDOG_POPUP_S:
+                popup = self._current_popup
+                if popup is None:
+                    msg = (f"[filepicker] WATCHDOG: popup for "
+                           f"{getattr(self._popup_building_path, 'name', '?')} "
+                           f"has been under construction for "
+                           f"{popup_age:.0f}s (FilePickerPopup.__init__ has "
+                           f"not returned)\n"
+                           f"--- main thread stack ---\n"
+                           f"{self._main_thread_stack()}\n--- end stack ---")
+                    self._watchdog_log("build", msg)
+                    trace(f"WATCHDOG build: {getattr(self._popup_building_path, 'name', '?')} "
+                          f"for {popup_age:.0f}s")
+                    self._notify_popup_hidden(None, "popup constructor stuck")
+                else:
+                    visible = getattr(popup, "_watch_visible", None)
+                    state = getattr(popup, "_watch_state", "?")
+                    foreground = getattr(popup, "_watch_foreground", None)
+                    geometry = getattr(popup, "_watch_geometry", "?")
+                    hwnd = getattr(popup, "_watch_hwnd", 0)
+                    if visible is False and state != "iconic":
+                        msg = (f"[filepicker] WATCHDOG: popup for "
+                               f"{getattr(popup, 'file_path', '?')} has been "
+                               f"active for {popup_age:.0f}s but its window "
+                               f"is NOT visible (state={state!r}, "
+                               f"hwnd={hwnd}, foreground={foreground}, "
+                               f"geometry={geometry}) — "
+                               f"the visibility watchdog could not repair it\n"
+                               f"--- main thread stack ---\n"
+                               f"{self._main_thread_stack()}\n--- end stack ---")
+                        self._watchdog_log("hidden", msg)
+                        trace(f"WATCHDOG hidden: {getattr(popup, 'file_path', '?')} "
+                              f"age={popup_age:.0f}s state={state!r} hwnd={hwnd} "
+                              f"fg={foreground} geo={geometry}")
+                        # Last-resort Win32 rescue from this thread (ShowWindow +
+                        # SetWindowPos(HWND_TOPMOST) + foreground + taskbar flash).
+                        rescued = False
+                        try:
+                            import winfocus
+                            if hwnd:
+                                rescued = winfocus.force_show_hwnd(hwnd)
+                        except Exception:
+                            rescued = False
+                        trace(f"watchdog rescue: hwnd={hwnd} force_show={rescued}")
+                        self._notify_popup_hidden(popup, "popup hidden")
+                    elif state != "iconic":
+                        # Shown popup: record what the OS says about it. If the
+                        # user reports "no popup" while this says visible=True
+                        # foreground=True, the window exists and was on screen.
+                        self._watchdog_log(
+                            "status",
+                            f"[filepicker] popup status: {self._popups_shown} "
+                            f"for {getattr(popup, 'file_path', '?')} open "
+                            f"{popup_age:.0f}s — visible={visible} "
+                            f"state={state!r} foreground={foreground} "
+                            f"geometry={geometry}")
+                        trace(f"popup status: {getattr(popup, 'file_path', '?')} "
+                              f"age={popup_age:.0f}s visible={visible} "
+                              f"state={state!r} fg={foreground} geo={geometry}")
+            return
+        # UI thread alive, no popup on screen, yet files are waiting: the poll
+        # chain must have stopped (or be stuck) — say so with the stack.
+        if self._loop_started_at is not None and not self._popup_active:
+            waiting = self._waiting_files()
+            if waiting > 0:
+                poll_age = (now - self._last_poll_tick) \
+                    if self._last_poll_tick else 999.0
+                if poll_age > 4.0:
+                    msg = (f"[filepicker] WATCHDOG: {waiting} file(s) waiting "
+                           f"but the popup loop has not ticked for "
+                           f"{poll_age:.0f}s (UI alive: last tick "
+                           f"{ui_age:.1f}s ago, popup_active="
+                           f"{self._popup_active})\n"
+                           f"--- main thread stack ---\n"
+                           f"{self._main_thread_stack()}\n--- end stack ---")
+                    self._watchdog_log("queued", msg)
+                    trace(f"WATCHDOG queued: waiting={waiting} "
+                          f"poll_age={poll_age:.1f}s")
+
+    def _notify_popup_hidden(self, popup, reason: str) -> None:
+        """Alert the user once (tray balloon) when a popup is not on screen."""
+        if popup is not None and getattr(popup, "_notified_hidden", False):
+            return
+        now = time.monotonic()
+        if now - self._watchdog_logged.get("notify", 0.0) < 60.0:
+            return
+        self._watchdog_logged["notify"] = now
+        if popup is not None:
+            try:
+                popup._notified_hidden = True
+            except Exception:
+                pass
+        trace(f"notify: popup not on screen ({reason}) — tray balloon")
+        tray = getattr(self, "_tray", None)
+        if tray is not None:
+            try:
+                tray.notify(
+                    "A delivery note is ready, but its popup is not on screen. "
+                    "Click the FilePicker tray icon or launch FilePicker.exe "
+                    "again to bring it to the front.")
+            except Exception:
+                pass
 
     def _submit_ocr_all(self) -> None:
         """Queue OCR for the files that have landed, first popup first.
@@ -1524,6 +1761,13 @@ class FilePickerController:
         # fight the user edit/push workflow (it kept reverting hand-made
         # deletions and raced the tray push).
         self._start_watchdog()
+        # Lock heartbeat + wake-file polling off the UI thread (no
+        # %LOCALAPPDATA% I/O on the popup loop; see _instance_io_loop).
+        if getattr(self, "_instance", None) is not None:
+            self._instance_io_thread = threading.Thread(
+                target=self._instance_io_loop,
+                name="filepicker-instance-io", daemon=True)
+            self._instance_io_thread.start()
         # The tray is deliberately started OFF the UI thread: pystray does
         # Windows shell/ctypes work and imports on its first use, and nothing
         # there (or a slow antivirus scan of it) may delay or block the popup
@@ -1532,9 +1776,11 @@ class FilePickerController:
         threading.Thread(target=self._start_tray,
                          name="filepicker-tray-start", daemon=True).start()
         print("[filepicker] main loop starting — popup loop armed")
+        trace("main loop starting")
         try:
             self._root.mainloop()
         finally:
+            trace("main loop exited")
             print("[filepicker] main loop exited")
             self._watchdog_stop.set()
             watcher = self._watcher
@@ -2204,16 +2450,21 @@ def main() -> None:
               + ("asked it to bring its popup to the front"
                  if woke else "could not write a wake request")
               + "; this launch exits")
+        trace(f"second launch: live pid={pid} age={age:.1f}s woke={woke}; exiting")
         return
     if previous is not None:
         print(f"[filepicker] took over from an unresponsive FilePicker "
               f"(pid={previous.get('pid')}, heartbeat {age:.1f}s ago)")
+        trace(f"takeover from pid={(previous or {}).get('pid')} age={age:.1f}s")
     instance_mod.set_current(guard)
     # Shared with _lost (monitor thread) / _run_app (main thread): lets a
     # taken-over copy hand its pending popup files to the new copy.
     state = {"controller": None}
 
     def _lost(owner) -> None:
+        trace(f"instance monitor: lost ownership to "
+              f"{(owner or {}).get('pid')} handoff="
+              f"{instance_mod.handoff_pending()}")
         if instance_mod.handoff_pending():
             print("[filepicker] an update relaunched FilePicker — exiting "
                   "this old copy")

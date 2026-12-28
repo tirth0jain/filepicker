@@ -13,6 +13,7 @@ github_token.txt
 .github_token
 *_token.txt
 FilePicker.log
+FilePicker.trace.log
 CONTEXT.md
 .localtests/
 

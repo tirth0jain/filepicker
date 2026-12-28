@@ -214,6 +214,90 @@ def _win_foreground(window) -> bool:
         return False
 
 
+def foreground(window) -> bool:
+    """Public "is this window the foreground window?" (True off Windows)."""
+    return bool(_win_foreground(window))
+
+
+def _win32_user32():
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.ShowWindow.restype = wintypes.BOOL
+    user32.SetWindowPos.argtypes = [
+        wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    user32.SetWindowPos.restype = wintypes.BOOL
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user32.SetForegroundWindow.restype = wintypes.BOOL
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.IsWindowVisible.restype = wintypes.BOOL
+    return ctypes, wintypes, user32
+
+
+def force_show_hwnd(hwnd: int) -> bool:
+    """Last-resort Win32 rescue for a popup Tk/the UI watchdog could not show.
+
+    Safe to call from ANY thread (uses only the Win32 handle — no Tk calls), so
+    the background watchdog can rescue an already-created window even when the
+    UI thread itself is blocked. Explicitly shows the window, puts it on top,
+    tries to switch to it (which also brings its virtual desktop forward on
+    Windows 10/11), gives it the foreground and flashes its taskbar button.
+
+    This runs ONLY from the visibility watchdog / its rescue path, never from
+    the normal focus code (``claim`` still never touches visibility).
+    """
+    if sys.platform != "win32" or not hwnd:
+        return False
+    try:
+        ctypes, wintypes, user32 = _win32_user32()
+        from ctypes import wintypes as _wintypes  # class fields need the type
+        SW_SHOWNORMAL = 1
+        HWND_TOPMOST = ctypes.c_void_p(-1)
+        SWP_NOSIZE = 0x0001
+        SWP_NOMOVE = 0x0002
+        SWP_SHOWWINDOW = 0x0040
+        try:
+            user32.ShowWindow(hwnd, SW_SHOWNORMAL)
+        except Exception:
+            pass
+        try:
+            user32.SetWindowPos(
+                hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
+        except Exception:
+            pass
+        try:
+            user32.SwitchToThisWindow.argtypes = [wintypes.HWND, wintypes.BOOL]
+            user32.SwitchToThisWindow(hwnd, True)
+        except Exception:
+            pass
+        try:
+            user32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
+        try:
+            class FLASHWINFO(ctypes.Structure):
+                _fields_ = [
+                    ("cbSize", _wintypes.UINT),
+                    ("hwnd", _wintypes.HWND),
+                    ("dwFlags", _wintypes.DWORD),
+                    ("uCount", _wintypes.UINT),
+                    ("dwTimeout", _wintypes.DWORD),
+                ]
+            info = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hwnd,
+                              0x0000000F, 3, 0)  # FLASHW_ALL|TIMER|TIMERNOFG
+            user32.FlashWindowEx.argtypes = [ctypes.POINTER(FLASHWINFO)]
+            user32.FlashWindowEx.restype = wintypes.BOOL
+            user32.FlashWindowEx(ctypes.byref(info))
+        except Exception:
+            pass
+        return bool(user32.IsWindowVisible(hwnd))
+    except Exception:
+        return False
+
+
 def _hwnd(window) -> int:
     """The real Win32 top-level handle of a Tk window (0 when unavailable).
 

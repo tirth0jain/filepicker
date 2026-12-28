@@ -29,6 +29,7 @@ import customtkinter as ctk
 import filename as fn
 import winfocus
 from config import ConfigManager
+from trace_log import trace
 from version import VERSION
 
 # Sentinel options shown at the bottom of the Site / Company dropdowns.
@@ -1314,15 +1315,22 @@ class FilePickerPopup:
         self._watch_visible: Optional[bool] = None
         self._watch_state: str = "?"
         self._watch_hwnd: int = 0
+        self._watch_foreground: Optional[bool] = None
+        self._watch_geometry: str = "?"
+        self._user_minimized = False
+        self._notified_hidden = False
+        trace(f"popup build: start ({self.file_path.name})")
         # Build milestones: if FilePickerPopup.__init__ ever wedges, the
         # controller's watchdog logs the main-thread stack and these lines say
         # how far the constructor got ("OCR ran but no popup" diagnosis).
         print(f"[filepicker] popup build: window ({self.file_path.name})")
+        trace(f"popup build: window created ({self.file_path.name})")
         self._build_window()
         self._build_ui()
         self._reload_config_state()
         self._set_banner()
         print(f"[filepicker] popup build: form ready ({self.file_path.name})")
+        trace(f"popup build: form ready ({self.file_path.name})")
         # Track this popup so a mapping/site added in ANY popup reaches it.
         _LIVE_POPUPS.append(weakref.ref(self))
 
@@ -1338,9 +1346,11 @@ class FilePickerPopup:
                 self._toggle_preview()
                 print(f"[filepicker] popup build: preview ready "
                       f"({self.file_path.name})")
+                trace(f"popup build: preview ready ({self.file_path.name})")
             except Exception as exc:
                 print(f"[filepicker] popup build: preview error "
                       f"({self.file_path.name}): {exc}")
+                trace(f"popup build: preview error ({self.file_path.name}): {exc!r}")
 
         # Live-update the preview when the serial or checkbox changes.
         self._serial_var.trace_add("write", lambda *_: self._refresh_preview())
@@ -1357,6 +1367,7 @@ class FilePickerPopup:
             winfocus.claim(self.window)
             print(f"[filepicker] popup build: focus claimed "
                   f"({self.file_path.name})")
+            trace(f"popup build: focus claimed ({self.file_path.name})")
         except Exception as exc:
             print(f"[filepicker] focus claim error: {exc}")
             try:
@@ -1410,6 +1421,7 @@ class FilePickerPopup:
         # never silently nothing).
         self._start_ocr()
         print(f"[filepicker] popup ready ({self.file_path.name})")
+        trace(f"popup ready ({self.file_path.name})")
 
     def _set_banner(self) -> None:
         try:
@@ -2596,6 +2608,8 @@ class FilePickerPopup:
     # ------------------------------------------------------------------
     def _minimize_popup(self) -> None:
         """Minimize the popup to the taskbar (restore from the taskbar entry)."""
+        self._user_minimized = True
+        trace("popup minimized by user")
         try:
             self.window.iconify()
         except tk.TclError:
@@ -2611,10 +2625,16 @@ class FilePickerPopup:
         because the controller waits for it before showing the next one, NO
         popup would ever appear again while OCR kept running in the
         background. This check (a few attempts, a moment apart) re-shows such
-        a window and says so in the log, so the worst case is a popup that
-        appears a second late instead of a queue that silently stops.
+        a window and says so in the log + trace log, so the worst case is a
+        popup that appears a second late instead of a queue that silently
+        stops.
 
-        A popup the user minimised on purpose (``iconic``) is left alone.
+        A popup the user minimised on purpose (``iconic`` — the in-banner "—"
+        button sets ``_user_minimized``) is left alone; one minimised before
+        the user ever saw it is restored. A window Windows calls visible but
+        which sits off-screen is re-centred; a visible popup that lost the
+        foreground on the first check asks for it once more. If Tk's re-show
+        fails, a last-resort Win32 show/topmost/flash runs.
         """
         try:
             if not self.window.winfo_exists():
@@ -2623,8 +2643,26 @@ class FilePickerPopup:
         except Exception:
             return
         self._watch_state = state
+        try:
+            self._watch_geometry = self.window.winfo_geometry()
+        except Exception:
+            self._watch_geometry = "?"
         if state == "iconic":
             self._watch_visible = False
+            if not getattr(self, "_user_minimized", False) \
+                    and getattr(self, "_visible_checks_left", 0) >= 3:
+                msg = ("[filepicker] popup was minimized before the user saw "
+                       "it — restoring it")
+                print(msg)
+                trace("popup iconic before user saw it — deiconify")
+                try:
+                    self.window.deiconify()
+                    self.window.lift()
+                    self.window.attributes("-topmost", True)
+                except Exception:
+                    pass
+                self._watch_state = "normal"
+                self._reschedule_visibility_check()
             return
         visible = bool(winfocus.visible(self.window))
         self._watch_visible = visible
@@ -2632,14 +2670,20 @@ class FilePickerPopup:
             self._watch_hwnd = int(winfocus._hwnd(self.window) or 0)
         except Exception:
             pass
+        try:
+            self._watch_foreground = bool(winfocus.foreground(self.window))
+        except Exception:
+            self._watch_foreground = None
         if visible:
             # Win32 can call a window "visible" while it sits entirely outside
             # the screen (a DPI/placement accident). Nothing on screen means
             # the user still sees no popup, so bring it back onto the primary
             # screen as well.
             if self._popup_off_screen():
-                print(f"[filepicker] popup was off-screen "
-                      f"({self.window.winfo_geometry()}) — re-centering it")
+                msg = (f"[filepicker] popup was off-screen "
+                       f"({self.window.winfo_geometry()}) — re-centering it")
+                print(msg)
+                trace(msg)
                 self._recenter_popup()
                 try:
                     self.window.lift()
@@ -2651,13 +2695,25 @@ class FilePickerPopup:
                 except Exception:
                     pass
                 self._watch_visible = bool(winfocus.visible(self.window))
+            # First check only: visible but another program still owns the
+            # foreground (Windows foreground lock) — ask once more, the user
+            # expects the popup to have the keyboard.
+            if self._watch_foreground is False \
+                    and getattr(self, "_visible_checks_left", 0) >= 4:
+                try:
+                    winfocus.claim(self.window)
+                except Exception:
+                    pass
+                trace("popup visible but not foreground on first check — re-claim")
             # Keep checking for a while even when visible: a late titlebar
             # recolour (or a DPI/theme change) must not leave the popup hidden
             # after the first check already passed.
             self._reschedule_visibility_check()
             return
-        print(f"[filepicker] popup window was not visible (state={state!r}) — "
-              f"re-showing it")
+        msg = (f"[filepicker] popup window was not visible (state={state!r}) — "
+               f"re-showing it")
+        print(msg)
+        trace(msg)
         try:
             self.window.deiconify()
             self.window.lift()
@@ -2686,9 +2742,21 @@ class FilePickerPopup:
             winfocus.claim(self.window)
         except Exception:
             pass
+        # Last resort: a Win32-level show/topmost/foreground + taskbar flash
+        # (bypasses Tk; harmless if the window was only slow to map, and works
+        # for a window left hidden by the titlebar dance).
+        try:
+            hwnd = int(winfocus._hwnd(self.window) or 0)
+            if hwnd and getattr(self, "_visible_checks_left", 0) <= 4:
+                forced = winfocus.force_show_hwnd(hwnd)
+                trace(f"popup force_show_hwnd({hwnd}) -> visible={forced}")
+        except Exception:
+            pass
         try:
             self._watch_state = str(self.window.state())
+            self._watch_geometry = self.window.winfo_geometry()
             self._watch_visible = bool(winfocus.visible(self.window))
+            self._watch_foreground = bool(winfocus.foreground(self.window))
         except Exception:
             pass
         self._reschedule_visibility_check()
@@ -2710,7 +2778,8 @@ class FilePickerPopup:
 
         The controller's background watchdog cannot touch Tk from its thread,
         so the UI thread records ``_watch_visible``/``_watch_state``/
-        ``_watch_hwnd`` here and in :meth:`_ensure_popup_visible`.
+        ``_watch_hwnd``/``_watch_foreground``/``_watch_geometry`` here and in
+        :meth:`_ensure_popup_visible`.
         """
         try:
             self._mapped_after_id = None
@@ -2724,9 +2793,20 @@ class FilePickerPopup:
                 self._watch_hwnd = int(winfocus._hwnd(self.window) or 0)
             except Exception:
                 pass
-            print(f"[filepicker] popup mapped: {self.file_path.name} "
-                  f"visible={visible} state={state!r} "
-                  f"geometry={self.window.winfo_geometry()}")
+            try:
+                self._watch_foreground = bool(winfocus.foreground(self.window))
+            except Exception:
+                self._watch_foreground = None
+            try:
+                self._watch_geometry = self.window.winfo_geometry()
+            except Exception:
+                self._watch_geometry = "?"
+            line = (f"[filepicker] popup mapped: {self.file_path.name} "
+                    f"visible={visible} state={state!r} "
+                    f"foreground={self._watch_foreground} "
+                    f"geometry={self._watch_geometry}")
+            print(line)
+            trace(line)
         except Exception:
             return
 
@@ -4123,6 +4203,7 @@ class FilePickerPopup:
             pass
         # Close the preview first so it releases the file handle; otherwise the
         # source file stays locked on Windows and can't be deleted afterwards.
+        trace(f"popup release: {self.file_path.name}")
         if self._preview is not None:
             try:
                 self._preview.destroy()
@@ -4156,4 +4237,6 @@ class FilePickerPopup:
         wedge the controller's popup loop and stop the next queued file from
         ever being shown.
         """
+        trace(f"popup show(): waiting for window ({self.file_path.name})")
         self.window.wait_window()
+        trace(f"popup show(): window closed ({self.file_path.name})")

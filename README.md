@@ -515,7 +515,7 @@ filename's material code is never left empty).
 
 FilePicker is a hidden tray app with no window of its own, so double-clicking
 `FilePicker.exe` again is a natural reaction when a popup is not visible. Since
-**0.6.55**:
+**0.6.56**:
 
 * **Only one copy runs per Windows user.** A second launch does not start a
   second folder watcher, OCR pool or popup queue. Instead it leaves a **wake
@@ -550,6 +550,36 @@ FilePicker is a hidden tray app with no window of its own, so double-clicking
   restart does not re-pop them, while a NEW document written at the same
   re-used name does pop up). The log says
   `found N recent file(s) in the watch folder not yet handled — opening popup(s): …`.
+* **`FilePicker.trace.log` is written independently of `FilePicker.log`.** It
+  shares no lock or handler with the main log and gets its own lines for the
+  popup lifecycle (`popup N start`, `constructed`, `show() waiting/returned`,
+  `mapped`, `release`), the UI heartbeat, the startup scan, wake requests, a
+  popup **status** line (visible / state / foreground / geometry) 8 s after a
+  popup opens, and every `WATCHDOG` event. If `FilePicker.log` is ever cut
+  short, locked by an editor or blocked, `FilePicker.trace.log` next to the exe
+  still shows what the UI thread did. The log header names the trace file.
+* **No file I/O on the popup/UI thread.** The single-instance heartbeat and
+  wake-file poll run on a dedicated thread (which only refreshes the heartbeat
+  while the UI thread is actually ticking); the startup scan runs in its own
+  worker thread too. A slow `%LOCALAPPDATA%`, antivirus scan or disconnected
+  network watch folder can no longer freeze the popup loop.
+* **A broken log can no longer break the popup.** `print()` never raises to the
+  caller (a locked/full log file used to make the "popup N for …" print raise
+  and abort the popup before its window was created). A popup whose constructor
+  or `show()` fails is put back in the queue and retried (up to 3 times) instead
+  of being dropped silently.
+* **Shown popups report their real OS state, and hidden ones get rescued.** 8 s
+  after a popup opens the watchdog logs `popup status: … visible=… state=…
+  foreground=… geometry=…` (and every 20 s after that). If a popup is still
+  hidden it is rescued at the Win32 level (`ShowWindow` + topmost +
+  `SwitchToThisWindow` + foreground + taskbar flash), the tray shows a balloon,
+  and a popup minimised before the user ever saw it is restored (the in-banner
+  "—" button still minimises it on purpose). A visible-but-not-foreground popup
+  asks for the keyboard once more on the first check.
+* **A stalled poll chain with files waiting is reported.** If files are in the
+  queue, no popup is active, and the 50 ms poll has not ticked for >4 s, the
+  watchdog logs `WATCHDOG: N file(s) waiting but the popup loop has not
+  ticked for …` with the main-thread stack.
 * **The tray starts off the UI thread**, so pystray/Windows-shell work (or a
   slow antivirus scan of it) can never delay `root.mainloop()` and with it
   every popup. The log says `main loop starting — popup loop armed`, then
@@ -592,12 +622,20 @@ queued); if the live copy's UI thread is wedged, wait ~8 s and click again and
 the new launch takes over and resumes any pending popup file. Either way, send
 `FilePicker.log` from the last start — the new lines say exactly what happened
 (and a `WATCHDOG:` line, if any, names the blocking call with its stack).
+If `FilePicker.log` ends early or looks cut off, send **`FilePicker.trace.log`**
+from the same folder instead — it is written independently and records the
+popup's actual `visible / state / foreground / geometry` and any watchdog
+stack.
 After updating/restarting, any recent file still sitting in the watch folder is
 offered again automatically (the startup scan above).
 If the log shows `popup mapped: … visible=False` / `state='normal'` on a
 Windows *virtual desktop* setup, the popup was opened on another desktop
 (Windows cloaks it as "not visible"): switch back to that desktop (Win+Ctrl+←)
 or launch FilePicker from the desktop you work on.
+When installing a new version into a new folder, quit the old copy first
+(tray → Quit, or end `FilePicker.exe`/`python.exe` in Task Manager): the
+single-instance guard will otherwise let the old copy handle the launch (a
+wake request) and the new copy exits.
 
 ## Usage
 
@@ -781,6 +819,7 @@ filepicker/
 ├── main.py          # entry point & controller
 ├── instance.py      # single-instance lock, heartbeat, wake request & takeover
 ├── skipmemory.py    # remembers Skipped files so the startup scan won't re-pop them
+├── trace_log.py     # independent popup/UI trace log (survives a broken FilePicker.log)
 ├── config.py        # ConfigManager (load/save config.json)
 ├── watcher.py       # watchdog-based folder watcher + lock debounce
 ├── popup.py         # customtkinter metadata popup
