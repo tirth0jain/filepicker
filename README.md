@@ -515,7 +515,7 @@ filename's material code is never left empty).
 
 FilePicker is a hidden tray app with no window of its own, so double-clicking
 `FilePicker.exe` again is a natural reaction when a popup is not visible. Since
-**0.6.54**:
+**0.6.55**:
 
 * **Only one copy runs per Windows user.** A second launch does not start a
   second folder watcher, OCR pool or popup queue. Instead it leaves a **wake
@@ -539,6 +539,17 @@ FilePicker is a hidden tray app with no window of its own, so double-clicking
   would sit there unshown until the next scan. (Files you deliberately
   *skipped* earlier are not handed over — only the popup queue and the popup
   under construction are.)
+* **A file already in the watch folder when FilePicker starts is picked up.**
+  The watcher only reacts to NEW events, so a scan that landed while the app
+  was closed / restarting / updating (or that a wedged copy read but could
+  never show — the 2026-12-28 `mkm.pdf` stayed in the folder) used to sit
+  there with no popup forever. 1.5 s after the watcher starts, FilePicker looks
+  for files modified in the last **24 h** and queues them (skipping ones still
+  being written, ones already queued, and files you Skipped — those are
+  remembered by size+mtime in `%LOCALAPPDATA%\FilePicker\skipped.json`, so a
+  restart does not re-pop them, while a NEW document written at the same
+  re-used name does pop up). The log says
+  `found N recent file(s) in the watch folder not yet handled — opening popup(s): …`.
 * **The tray starts off the UI thread**, so pystray/Windows-shell work (or a
   slow antivirus scan of it) can never delay `root.mainloop()` and with it
   every popup. The log says `main loop starting — popup loop armed`, then
@@ -581,6 +592,8 @@ queued); if the live copy's UI thread is wedged, wait ~8 s and click again and
 the new launch takes over and resumes any pending popup file. Either way, send
 `FilePicker.log` from the last start — the new lines say exactly what happened
 (and a `WATCHDOG:` line, if any, names the blocking call with its stack).
+After updating/restarting, any recent file still sitting in the watch folder is
+offered again automatically (the startup scan above).
 If the log shows `popup mapped: … visible=False` / `state='normal'` on a
 Windows *virtual desktop* setup, the popup was opened on another desktop
 (Windows cloaks it as "not visible"): switch back to that desktop (Win+Ctrl+←)
@@ -767,6 +780,7 @@ available and the updater picks it up automatically.
 filepicker/
 ├── main.py          # entry point & controller
 ├── instance.py      # single-instance lock, heartbeat, wake request & takeover
+├── skipmemory.py    # remembers Skipped files so the startup scan won't re-pop them
 ├── config.py        # ConfigManager (load/save config.json)
 ├── watcher.py       # watchdog-based folder watcher + lock debounce
 ├── popup.py         # customtkinter metadata popup

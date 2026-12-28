@@ -72,6 +72,11 @@ def _is_locked(path: Path) -> bool:
         return True
 
 
+def file_is_locked(path) -> bool:
+    """Public wrapper around the lock probe (used by the startup scan)."""
+    return _is_locked(Path(path))
+
+
 def _file_identity(path: Path):
     """``(size, mtime_ns)`` of the document at *path*, or None when it is gone.
 
@@ -477,6 +482,23 @@ class DownloadWatcher:
         except Exception:
             pass
         return out
+
+    def claim(self, path) -> bool:
+        """Mark *path* as handed off, so watcher events don't duplicate it.
+
+        Used when the controller queues a file itself (takeover handoff or the
+        startup scan of recent files). Returns False when the watcher already
+        handed this document off (same identity) — the caller then skips it
+        instead of opening a second popup. True when there is no handler yet
+        (the watcher is still starting; the caller proceeds).
+        """
+        handler = self._event_handler
+        if handler is None:
+            return True
+        try:
+            return bool(handler.mark_handed_off(Path(path)))
+        except Exception:
+            return True
 
     def stop(self) -> None:
         self._running = False

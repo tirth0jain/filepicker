@@ -30,6 +30,7 @@ import customtkinter as ctk
 
 from config import ConfigManager
 from instance import WAKE_MAX_AGE as _WAKE_MAX_AGE
+import skipmemory
 from ocr import MAX_CONCURRENT_OCR as _OCR_MAX
 from organizer import (OrganizeRequest, organize, output_paths,
                        serial_duplicate_paths)
@@ -69,6 +70,15 @@ _WATCHDOG_EVERY = 3.0
 _WATCHDOG_STALL_S = 10.0
 _WATCHDOG_POPUP_S = 8.0
 _WATCHDOG_LOG_EVERY = 20.0
+# Delay before the startup scan of files already sitting in the watch folder:
+# lets the watcher come up first (so it can claim any file whose events arrive
+# meanwhile) and lets a just-landed file settle for a moment.
+_STARTUP_SCAN_MS = 1500
+# How far back the startup scan looks (a scan that landed while the app was
+# closed/updating/restarting) and how many times it re-checks a file that is
+# still being written/locked.
+_STARTUP_SCAN_HOURS = 24.0
+_STARTUP_SCAN_RETRIES = 5
 
 # How long to wait for the watch folder (a mapped network drive) to appear
 # before giving up: 180 x 10s = 30 minutes, which comfortably covers a drive
@@ -358,6 +368,125 @@ class FilePickerController:
             self._submit_ocr_all()
         except Exception as exc:
             print(f"[filepicker] background OCR submit error: {exc}")
+
+    def _queue_resumed(self, path: Path) -> bool:
+        """Queue a file found by a handoff/startup scan (not by a new event).
+
+        Claims it in the watcher first so a later modified event for the same
+        document does not open a second popup. Returns True when queued.
+        """
+        watcher = getattr(self, "_watcher", None)
+        claim = getattr(watcher, "claim", None)
+        if callable(claim):
+            try:
+                if not claim(path):
+                    return False
+            except Exception:
+                pass
+        self._on_file_completed(path)
+        return True
+
+    def _resume_recent_watch_folder(self, attempt: int = 1) -> None:
+        """Queue recent files that landed while FilePicker was not running.
+
+        The watcher only reacts to NEW file events, so a scan that arrived
+        while the app was closed / restarting / updating (or that a wedged
+        copy read but could never show) used to sit in the watch folder with
+        no popup forever. On startup this looks at files modified in the last
+        :data:`_STARTUP_SCAN_HOURS`, skips anything already queued, still being
+        written/locked (re-checked a few times), or remembered as Skipped by
+        the user (``skipmemory``; a new document at the same path has a
+        different identity and does pop up).
+
+        Runs 1.5 s after the watcher starts (see ``run``), on the UI thread.
+        """
+        try:
+            watch = Path(self._watch_dir or self.config.watch_directory)
+        except Exception:
+            return
+        if not watch.is_dir():
+            return
+        try:
+            from watcher import file_is_locked, is_temp_name
+        except Exception:
+            return
+        now = time.time()
+        seen: set = set()
+
+        def mark(item) -> None:
+            try:
+                seen.add(str(Path(item).resolve()).lower())
+            except Exception:
+                pass
+
+        for p in self._file_order:
+            mark(p)
+        try:
+            for p in list(self._popup_queue.queue):
+                mark(p)
+        except Exception:
+            pass
+        for p in getattr(self, "_handoff_paths", []):
+            mark(p)
+        try:
+            entries = list(watch.iterdir())
+        except OSError:
+            return
+        found: List[Path] = []
+        waiting = False
+        for path in entries:
+            try:
+                if not path.is_file() or is_temp_name(path.name):
+                    continue
+                st = path.stat()
+            except OSError:
+                continue
+            age = now - st.st_mtime
+            if age > _STARTUP_SCAN_HOURS * 3600.0:
+                continue
+            key = str(path.resolve()).lower()
+            if key in seen:
+                continue
+            try:
+                if skipmemory.is_skipped(path):
+                    continue
+            except Exception:
+                pass
+            # Still settling: give the writer/lock a moment. The watcher's own
+            # event covers it if it changes again; the re-check covers a file
+            # that was already complete but briefly locked.
+            if age < 2.0:
+                waiting = True
+                continue
+            try:
+                if file_is_locked(path) and age < 10.0:
+                    waiting = True
+                    continue
+            except Exception:
+                pass
+            found.append(path)
+        if waiting and attempt < _STARTUP_SCAN_RETRIES \
+                and not getattr(self, "_quitting", False):
+            try:
+                self._root.after(
+                    1500,
+                    lambda: self._resume_recent_watch_folder(attempt + 1))
+            except Exception:
+                pass
+        if not found:
+            return
+        found.sort(key=lambda p: p.stat().st_mtime)
+        queued = 0
+        for path in found:
+            try:
+                if self._queue_resumed(path):
+                    queued += 1
+            except Exception as exc:
+                print(f"[filepicker] could not resume {path.name}: {exc}")
+        if queued:
+            print(f"[filepicker] found {queued} recent file(s) in the watch "
+                  f"folder not yet handled — opening popup(s): "
+                  f"{', '.join(p.name for p in found)}")
 
     def pending_paths_for_handoff(self) -> List[Path]:
         """Files still waiting for their popup when this copy is taken over.
@@ -1033,6 +1162,12 @@ class FilePickerController:
     def _handle_skip(self, path=None) -> None:
         self._set_status("Skipped — file left untouched in watch folder.")
         if path is not None:
+            # Remember the exact document so the startup scan does not re-pop
+            # it; new content at the same path has a different identity.
+            try:
+                skipmemory.remember(Path(path))
+            except Exception:
+                pass
             self._forget_handoff(Path(path))
 
     def _skip_all_pending(self, current_path: Path) -> List[Path]:
@@ -1069,6 +1204,13 @@ class FilePickerController:
             for p in paths:
                 if self._delete_original(p):
                     removed += 1
+                try:
+                    if p.exists():
+                        skipmemory.remember(p)   # lock kept it: don't re-pop
+                    else:
+                        skipmemory.forget(p)
+                except Exception:
+                    pass
                 # Re-arm the path whatever happened: a file still locked in the
                 # folder must be able to pop up again when re-scanned, and a
                 # deleted one can be re-written at any moment.
@@ -1099,12 +1241,20 @@ class FilePickerController:
                 # The original is still in the watch folder (locked by another
                 # program). Re-arm its path so the next scan that reuses the
                 # name — or a later retry — is still handed off.
+                try:
+                    skipmemory.remember(source)   # saved already: don't re-pop
+                except Exception:
+                    pass
                 self._forget_handoff(source)
                 return
             # The original is gone, so a later download may re-use this name:
             # clear the watcher's hand-off memory explicitly (a network drive
             # can miss the delete event, and a re-used name would otherwise
             # never open its popup).
+            try:
+                skipmemory.forget(source)
+            except Exception:
+                pass
             self._forget_handoff(source)
             # The file was saved — only now may config changes made while
             # filling the popup (new sites/clients/materials/...) be pushed
@@ -1354,12 +1504,16 @@ class FilePickerController:
                   f"{', '.join(getattr(p, 'name', str(p)) for p in handed)}")
             for pending in handed:
                 try:
-                    self._on_file_completed(pending)
+                    self._queue_resumed(pending)
                 except Exception as exc:
                     print(f"[filepicker] could not resume handed-over "
                           f"{getattr(pending, 'name', pending)}: {exc}")
 
         self._root.after(_POPUP_POLL_MS, self._poll_popups)
+        # Files already in the watch folder when we start (landed while the app
+        # was closed/restarting, or read by a copy that could never show them):
+        # the watcher only sees NEW events, so scan once shortly after it is up.
+        self._root.after(_STARTUP_SCAN_MS, self._resume_recent_watch_folder)
         # Heartbeat + wake service run even while a popup is open: wait_window()
         # keeps pumping after() ticks, so the single-instance lock stays fresh
         # and a second launch can ask us to re-raise the popup.
