@@ -14,6 +14,7 @@ captures the metadata needed to rename and route the file:
 from __future__ import annotations
 
 import re
+import sys
 import threading
 import time
 import tkinter as tk
@@ -69,6 +70,13 @@ _OCR_PROGRESS_MS = 250
 # withdraw/re-show titlebar dance to have finished, early enough that a
 # hidden popup is repaired before the user wonders where it went.
 _POPUP_VISIBLE_CHECK_MS = 1200
+# First visibility check happens sooner than the repeat interval: the
+# CustomTkinter titlebar withdraw/re-show dance finishes in ~15ms, so 350ms is
+# already well past it — a popup it left hidden is repaired before the user
+# has time to wonder where it is. The repeat interval then keeps checking.
+_POPUP_VISIBLE_FIRST_MS = 350
+# When the mapped-state diagnostic line is written (after the dance settled).
+_POPUP_MAPPED_LOG_MS = 600
 
 
 def material_display_order(materials_map, selected) -> List:
@@ -1300,10 +1308,21 @@ class FilePickerPopup:
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
 
+        # Visibility facts shared with the controller's background watchdog
+        # (it cannot call Tk from its own thread, so the UI thread records
+        # these here and in _ensure_popup_visible / _log_popup_mapped).
+        self._watch_visible: Optional[bool] = None
+        self._watch_state: str = "?"
+        self._watch_hwnd: int = 0
+        # Build milestones: if FilePickerPopup.__init__ ever wedges, the
+        # controller's watchdog logs the main-thread stack and these lines say
+        # how far the constructor got ("OCR ran but no popup" diagnosis).
+        print(f"[filepicker] popup build: window ({self.file_path.name})")
         self._build_window()
         self._build_ui()
         self._reload_config_state()
         self._set_banner()
+        print(f"[filepicker] popup build: form ready ({self.file_path.name})")
         # Track this popup so a mapping/site added in ANY popup reaches it.
         _LIVE_POPUPS.append(weakref.ref(self))
 
@@ -1312,7 +1331,16 @@ class FilePickerPopup:
         # (Ctrl+P / the Preview button still toggles it).
         if self.config.preview_open_by_default \
                 and self.file_path.suffix.lower() in _SUPPORTED_PREVIEW_EXTS:
-            self._toggle_preview()
+            # A preview failure (an odd PDF, a missing renderer, a slow
+            # network file) must NEVER stop the popup from appearing: the
+            # form is still fully usable without the preview pane.
+            try:
+                self._toggle_preview()
+                print(f"[filepicker] popup build: preview ready "
+                      f"({self.file_path.name})")
+            except Exception as exc:
+                print(f"[filepicker] popup build: preview error "
+                      f"({self.file_path.name}): {exc}")
 
         # Live-update the preview when the serial or checkbox changes.
         self._serial_var.trace_add("write", lambda *_: self._refresh_preview())
@@ -1327,6 +1355,8 @@ class FilePickerPopup:
         # foreground properly and retries right after the window is mapped.
         try:
             winfocus.claim(self.window)
+            print(f"[filepicker] popup build: focus claimed "
+                  f"({self.file_path.name})")
         except Exception as exc:
             print(f"[filepicker] focus claim error: {exc}")
             try:
@@ -1347,9 +1377,14 @@ class FilePickerPopup:
         # waits for it — the user would see downloads being OCR'd and no popup
         # at all, forever. Make sure it is really on screen and repair it if
         # not (never for an intentionally minimised popup).
-        self._visible_checks_left = 3
+        self._visible_checks_left = 5
+        self._visible_after_id = None
+        self._mapped_after_id = None
         try:
-            self.window.after(_POPUP_VISIBLE_CHECK_MS, self._ensure_popup_visible)
+            self._visible_after_id = self.window.after(
+                _POPUP_VISIBLE_FIRST_MS, self._ensure_popup_visible)
+            self._mapped_after_id = self.window.after(
+                _POPUP_MAPPED_LOG_MS, self._log_popup_mapped)
         except Exception:
             pass
 
@@ -1374,6 +1409,7 @@ class FilePickerPopup:
         # OCR auto-fill status (shows the disabled/no-key reason explicitly —
         # never silently nothing).
         self._start_ocr()
+        print(f"[filepicker] popup ready ({self.file_path.name})")
 
     def _set_banner(self) -> None:
         try:
@@ -2586,9 +2622,39 @@ class FilePickerPopup:
             state = str(self.window.state())
         except Exception:
             return
+        self._watch_state = state
         if state == "iconic":
+            self._watch_visible = False
             return
-        if winfocus.visible(self.window):
+        visible = bool(winfocus.visible(self.window))
+        self._watch_visible = visible
+        try:
+            self._watch_hwnd = int(winfocus._hwnd(self.window) or 0)
+        except Exception:
+            pass
+        if visible:
+            # Win32 can call a window "visible" while it sits entirely outside
+            # the screen (a DPI/placement accident). Nothing on screen means
+            # the user still sees no popup, so bring it back onto the primary
+            # screen as well.
+            if self._popup_off_screen():
+                print(f"[filepicker] popup was off-screen "
+                      f"({self.window.winfo_geometry()}) — re-centering it")
+                self._recenter_popup()
+                try:
+                    self.window.lift()
+                    self.window.attributes("-topmost", True)
+                except Exception:
+                    pass
+                try:
+                    winfocus.claim(self.window)
+                except Exception:
+                    pass
+                self._watch_visible = bool(winfocus.visible(self.window))
+            # Keep checking for a while even when visible: a late titlebar
+            # recolour (or a DPI/theme change) must not leave the popup hidden
+            # after the first check already passed.
+            self._reschedule_visibility_check()
             return
         print(f"[filepicker] popup window was not visible (state={state!r}) — "
               f"re-showing it")
@@ -2598,9 +2664,14 @@ class FilePickerPopup:
             self.window.attributes("-topmost", True)
         except Exception as exc:
             print(f"[filepicker] could not re-show the popup: {exc}")
-        if not winfocus.visible(self.window):
+        # A CustomTkinter titlebar recolour is itself a withdraw/re-show dance;
+        # forcing our own withdraw() while one is in flight can make CTk's
+        # pending revert leave the window hidden. Wait for the next check.
+        dance = bool(getattr(self.window,
+                             "_windows_set_titlebar_color_called", False))
+        if not winfocus.visible(self.window) and not dance:
             # Tk thinks it is mapped while Win32 keeps it hidden: force a real
-            # re-map (safe here — the titlebar dance is long over).
+            # re-map (safe here — no CTk titlebar dance is in flight).
             try:
                 self.window.withdraw()
                 self.window.update_idletasks()
@@ -2608,17 +2679,115 @@ class FilePickerPopup:
                 self.window.lift()
             except Exception as exc:
                 print(f"[filepicker] could not re-map the popup: {exc}")
+        elif dance:
+            print("[filepicker] titlebar colour dance still in progress — "
+                  "leaving the re-map to the next check")
         try:
             winfocus.claim(self.window)
         except Exception:
             pass
+        try:
+            self._watch_state = str(self.window.state())
+            self._watch_visible = bool(winfocus.visible(self.window))
+        except Exception:
+            pass
+        self._reschedule_visibility_check()
+
+    def _reschedule_visibility_check(self) -> None:
+        """Queue the next visibility check (none when the attempts ran out)."""
         self._visible_checks_left = getattr(self, "_visible_checks_left", 1) - 1
         if self._visible_checks_left > 0:
             try:
-                self.window.after(
+                self._visible_after_id = self.window.after(
                     _POPUP_VISIBLE_CHECK_MS, self._ensure_popup_visible)
             except Exception:
                 pass
+        else:
+            self._visible_after_id = None
+
+    def _log_popup_mapped(self) -> None:
+        """Record/log the mapped popup's real on-screen state (diagnostic).
+
+        The controller's background watchdog cannot touch Tk from its thread,
+        so the UI thread records ``_watch_visible``/``_watch_state``/
+        ``_watch_hwnd`` here and in :meth:`_ensure_popup_visible`.
+        """
+        try:
+            self._mapped_after_id = None
+            if not self.window.winfo_exists():
+                return
+            state = str(self.window.state())
+            visible = bool(winfocus.visible(self.window))
+            self._watch_state = state
+            self._watch_visible = visible
+            try:
+                self._watch_hwnd = int(winfocus._hwnd(self.window) or 0)
+            except Exception:
+                pass
+            print(f"[filepicker] popup mapped: {self.file_path.name} "
+                  f"visible={visible} state={state!r} "
+                  f"geometry={self.window.winfo_geometry()}")
+        except Exception:
+            return
+
+    def _popup_off_screen(self) -> bool:
+        """True when the window does not intersect the virtual desktop at all.
+
+        Uses the whole virtual screen (all monitors) where the platform knows
+        it, so a popup legitimately placed on a secondary monitor is left
+        alone; only a window that is entirely off every monitor (or collapsed
+        to nothing) counts as off-screen.
+        """
+        try:
+            vx, vy, vw, vh = self._screen_bounds()
+            x, y = self.window.winfo_x(), self.window.winfo_y()
+            w, h = self.window.winfo_width(), self.window.winfo_height()
+        except Exception:
+            return False
+        if w <= 1 or h <= 1:
+            return True
+        return x + w <= vx or y + h <= vy or x >= vx + vw or y >= vy + vh
+
+    def _screen_bounds(self):
+        """(x, y, width, height) of the virtual desktop in Tk coordinates."""
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                user32 = ctypes.windll.user32
+                vx = int(user32.GetSystemMetrics(76))  # SM_XVIRTUALSCREEN
+                vy = int(user32.GetSystemMetrics(77))  # SM_YVIRTUALSCREEN
+                vw = int(user32.GetSystemMetrics(78))  # SM_CXVIRTUALSCREEN
+                vh = int(user32.GetSystemMetrics(79))  # SM_CYVIRTUALSCREEN
+                if vw > 0 and vh > 0:
+                    return vx, vy, vw, vh
+            except Exception:
+                pass
+        try:
+            vx = int(self.window.winfo_vrootx())
+            vy = int(self.window.winfo_vrooty())
+            vw = int(self.window.winfo_vrootwidth())
+            vh = int(self.window.winfo_vrootheight())
+            if vw > 0 and vh > 0:
+                return vx, vy, vw, vh
+        except Exception:
+            pass
+        return 0, 0, int(self.window.winfo_screenwidth()), int(
+            self.window.winfo_screenheight())
+
+    def _recenter_popup(self) -> None:
+        """Put an off-screen popup back on the primary screen."""
+        try:
+            sw, sh = (self.window.winfo_screenwidth(),
+                      self.window.winfo_screenheight())
+            w = max(int(self.window.winfo_width()), 560)
+            h = min(max(int(self.window.winfo_height()), 560),
+                    max(sh - 20, 560))
+            # Bypass CustomTkinter's geometry scaling: winfo_* are real pixels.
+            tk.Toplevel.geometry(self.window,
+                                 f"{w}x{h}+{max((sw - w) // 2, 0)}+0")
+            self.window.update_idletasks()
+        except Exception:
+            pass
 
     def _prompt_add_material(self) -> None:
         self._ask_text(
@@ -2964,6 +3133,25 @@ class FilePickerPopup:
         except Exception:
             return False
 
+    def _pool_outcome(self, pool):
+        """``(finished, result)`` read race-safely from the OCR pool.
+
+        ``finished()`` and ``get()`` are separate locked reads, and the worker
+        stores the result between them. The old order — finished() then get()
+        — could therefore return ``(True, None)`` for a successful read: the
+        popup then showed "OCR: could not read document" with every field
+        empty even though the result existed a millisecond later (a real
+        intermittent miss, caught by test_118). A finished read with no result
+        is a genuine failure; if get() is still None, ask once more before
+        believing it.
+        """
+        if not self._ocr_pool_finished(pool):
+            return False, None
+        result = pool.get(self.file_path)
+        if result is None and self._ocr_pool_finished(pool):
+            result = pool.get(self.file_path)
+        return True, result
+
     def _ocr_reading_text(self) -> str:
         """The "reading document…" line, with live counters and elapsed time.
 
@@ -3019,9 +3207,11 @@ class FilePickerPopup:
         # it picks the outcome up itself the moment the pool has it — a file
         # can never stay stuck on "processing OCR" once its read is done.
         pool = getattr(self, "ocr_pool", None)
-        if pool is not None and self._ocr_pool_finished(pool):
-            self._apply_ocr_outcome(pool.get(self.file_path))
-            return
+        if pool is not None:
+            finished, result = self._pool_outcome(pool)
+            if finished:
+                self._apply_ocr_outcome(result)
+                return
         self._set_ocr_status(self._ocr_reading_text(), _ACCENT)
         try:
             self._ocr_progress_after = self.window.after(
@@ -3149,8 +3339,18 @@ class FilePickerPopup:
             return
 
         cached = pool.get(self.file_path)
-        if cached is not None or self._ocr_pool_finished(pool):
+        if cached is None and self._ocr_pool_finished(pool):
+            # The read finished between get() and finished() (a real race):
+            # fetch the result again instead of applying None and telling the
+            # user the document could not be read.
+            cached = pool.get(self.file_path)
+        if cached is not None:
             self._apply_ocr_outcome(cached)
+            return
+        if self._ocr_pool_finished(pool):
+            # The result landed after the get() above (or this is a failed
+            # read, whose outcome is legitimately None): apply the fresh value.
+            self._apply_ocr_outcome(pool.get(self.file_path))
             return
 
         self._set_ocr_status(self._ocr_reading_text(), _ACCENT)
@@ -3903,6 +4103,18 @@ class FilePickerPopup:
             self._stop_config_poll()
         except Exception:
             pass
+        # Cancel the visibility/mapped checks too: a destroyed window's pending
+        # after() callbacks otherwise make Tk print "invalid command name
+        # …_ensure_popup_visible" to stderr (which lands in the log as an ERROR
+        # whenever a popup is closed quickly, e.g. Skip).
+        for attr in ("_visible_after_id", "_mapped_after_id"):
+            aid = getattr(self, attr, None)
+            if aid is not None:
+                try:
+                    self.window.after_cancel(aid)
+                except Exception:
+                    pass
+                setattr(self, attr, None)
         # Same for the OCR status tick ("reading document… (N read together)").
         try:
             self._ocr_poll_done = True

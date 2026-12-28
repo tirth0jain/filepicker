@@ -944,10 +944,26 @@ def install_update(update: dict, staged_zip: Path) -> bool:
     # 7. Relaunch. Only exit once the new process has actually started; the
     # staging folder + marker stay behind for it to finish the swap. If the
     # relaunch fails we remain running (the swap is completed on next launch).
+    # Release our single-instance lock first (handoff mode) — the relaunched
+    # copy acquires it at startup, and if the old process were still holding
+    # a fresh lock the new copy would think FilePicker is already running and
+    # exit, leaving nobody running until the next login.
+    try:
+        import instance as _instance
+        _instance.release_current_process(handoff=True)
+    except Exception:
+        pass
     print(f"[updater] update {new_tag} applied; relaunching…")
     if _relaunch(exe):
         print(f"[updater] exiting old process {os.getpid()} for update")
         os._exit(0)
+    # The relaunch failed, so we stay alive: take our lock back as the live
+    # instance (and stop the handoff so the monitor resumes guarding it).
+    try:
+        import instance as _instance
+        _instance.reclaim_current_lock()
+    except Exception:
+        pass
     print("[updater] relaunch failed; the pending swap will be finished on next launch")
     return False
 

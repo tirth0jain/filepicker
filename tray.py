@@ -203,6 +203,15 @@ class TrayIcon:
         except Exception:
             pass
 
+    def notify(self, message: str, title: str = "FilePicker") -> None:
+        """Show a tray balloon (best-effort; visible feedback for a wake)."""
+        if self._icon is None:
+            return
+        try:
+            self._icon.notify(message, title)
+        except Exception:
+            pass
+
     def _check_update(self, _icon, _item) -> None:
         self._on_check_update()
 

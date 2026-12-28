@@ -360,7 +360,10 @@ class DownloadWatcher:
         # several events for one document (create + modified, or a rapid
         # delete+recreate); without this a burst spawned one wait loop per
         # event, and each loop printed "never stabilised" after six minutes.
-        self._debouncing: Dict[str, float] = {}
+        # key -> (time it started debouncing, the path as it was reported).
+        # The path is kept so a takeover can hand over a file that is still
+        # settling (locked / being written) even before it reached the queue.
+        self._debouncing: Dict[str, tuple] = {}
         self._debounce_lock = threading.Lock()
         self._event_handler: Optional[WatcherHandler] = None
 
@@ -378,7 +381,7 @@ class DownloadWatcher:
             with self._debounce_lock:
                 if key in self._debouncing:
                     return  # a worker is already watching this path
-                self._debouncing[key] = time.monotonic()
+                self._debouncing[key] = (time.monotonic(), str(path))
 
             def settled(p: Path) -> None:
                 # The file may have been deleted meanwhile (e.g. "Skip All &
@@ -439,6 +442,41 @@ class DownloadWatcher:
         handler = self._event_handler
         if handler is not None:
             handler.forget(Path(path))
+
+    def pending_count(self) -> int:
+        """Files being debounced/waited on or queued for hand-off right now.
+
+        Used by the controller's wake/watchdog diagnostics: "no popup is open"
+        right after a scan must not look like "nothing is happening" while the
+        file is still settling (the 1 s stable window + lock check).
+        """
+        debouncing = 0
+        try:
+            with self._debounce_lock:
+                debouncing = len(self._debouncing)
+        except Exception:
+            pass
+        try:
+            queued = self._queue.qsize()
+        except Exception:
+            queued = 0
+        return debouncing + queued
+
+    def pending_paths(self) -> list:
+        """Paths still settling or queued for hand-off (for a takeover)."""
+        out = []
+        try:
+            with self._debounce_lock:
+                for entry in self._debouncing.values():
+                    if isinstance(entry, tuple) and len(entry) > 1:
+                        out.append(Path(entry[1]))
+        except Exception:
+            pass
+        try:
+            out.extend(Path(p) for p in list(self._queue.queue))
+        except Exception:
+            pass
+        return out
 
     def stop(self) -> None:
         self._running = False

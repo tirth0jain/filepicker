@@ -77,8 +77,11 @@ Built with **Python 3.10+**, **customtkinter** (modern dark UI) and **watchdog**
   Enter-selected one (merging the other client into this one is the usual
   answer); *Keep here* and *Cancel* stay neutral, and Escape cancels.
   The popup also verifies a moment after opening that it is really on screen
-  and re-shows itself if Windows left it hidden, so a popup can never be
-  silently missing while the queue waits for it.
+  and re-shows itself if Windows left it hidden (and re-centres it if it
+  ended up off-screen), so a popup can never be silently missing while the
+  queue waits for it. A background watchdog logs the UI thread's stack if the
+  popup loop ever stalls or a popup stays hidden — see
+  [One instance — and what happens when no popup appears](#one-instance--and-what-happens-when-no-popup-appears).
 
 ---
 
@@ -508,6 +511,81 @@ and one you unticked is never put back. **Save is blocked until at least one
 material is ticked** (a note with no match waits for you to pick one; the
 filename's material code is never left empty).
 
+## One instance — and what happens when no popup appears
+
+FilePicker is a hidden tray app with no window of its own, so double-clicking
+`FilePicker.exe` again is a natural reaction when a popup is not visible. Since
+**0.6.54**:
+
+* **Only one copy runs per Windows user.** A second launch does not start a
+  second folder watcher, OCR pool or popup queue. Instead it leaves a **wake
+  request** and exits: the live copy brings its open popup back to the front
+  (de-minimise, lift, topmost, take the keyboard), or logs what is queued and
+  shows a tray balloon saying it is already running. Both launches are in the
+  log (`another FilePicker is already running (pid=…, heartbeat …)` /
+  `wake request … bringing the popup to the front`).
+* **A wedged copy is replaced automatically.** The live copy's UI thread
+  refreshes a heartbeat in `%LOCALAPPDATA%\FilePicker\instance.lock` every
+  second (also while a popup is open). If the heartbeat is stale (8 s) — the UI
+  thread is blocked and is never going to show a popup — the next launch
+  **takes over** and the stuck old process exits itself (`took over from an
+  unresponsive FilePicker`). A second launch within 8 s of a healthy copy is
+  treated as "show me the popup", not as a takeover.
+* **A takeover does not strand the file.** The stuck copy's monitor thread
+  records the pending popup file(s) in `instance.handoff` just before it
+  exits, and the new copy queues them on startup (`resuming 1 file(s) handed
+  over by the previous copy: mkm.pdf`) — the file is still in the watch
+  folder, and a fresh watcher only reacts to *new* events, so without this it
+  would sit there unshown until the next scan. (Files you deliberately
+  *skipped* earlier are not handed over — only the popup queue and the popup
+  under construction are.)
+* **The tray starts off the UI thread**, so pystray/Windows-shell work (or a
+  slow antivirus scan of it) can never delay `root.mainloop()` and with it
+  every popup. The log says `main loop starting — popup loop armed`, then
+  `popup loop running (main loop started)` on the first poll, and
+  `tray icon ready in … ms`.
+* **A background watchdog names a stuck UI thread.** If the UI thread stops
+  ticking, if the main loop never reaches its first poll, if
+  `FilePickerPopup.__init__` takes more than 8 s, or if a popup stays hidden
+  after the visibility watchdog could not repair it, the log prints a
+  `WATCHDOG:` line **with the main thread's stack** — so a "the log has OCR
+  lines but no popup line" report now points at the blocking call instead of
+  ending at the OCR result.
+* Each popup logs its lifecycle (`file ready: … — queued for popup`,
+  `popup N for …`, `popup build: window/form ready/preview ready/focus
+  claimed`, `popup ready`, `popup mapped: … visible=… state=… geometry=…`,
+  `popup N closed`). A preview failure (an odd PDF, a missing renderer, a slow
+  network file) is logged and the popup still opens — the form stays usable
+  without the preview pane.
+* The visibility check now runs from **350 ms** after opening (five attempts),
+  keeps checking for a few seconds even after a visible check, repairs a window
+  that Windows calls visible while it sits entirely off-screen (a DPI/placement
+  accident — the whole virtual desktop is used, so a popup on a second monitor
+  is not moved), and treats a **DWM-cloaked** window (Windows reports windows on
+  another *virtual desktop* as visible while the user cannot see them) as not
+  visible, so the log says so instead of silently counting it as fine.
+* **An OCR read can no longer be dropped by a cache race.** The popup's
+  ``get()``/``finished()`` checks are separate locked reads; a result landing
+  between them used to arrive as "finished with no result", so the popup said
+  *OCR: could not read document* with every field empty even though the read
+  had succeeded (it made an existing real-popup test intermittent). The result
+  is now re-fetched in that window and applied.
+
+To run a second copy deliberately for testing (two folders/configs on one
+machine), point `FILEPICKER_INSTANCE_LOCK` and `FILEPICKER_INSTANCE_WAKE` at
+different files for it.
+
+**What to do if no popup appears:** click `FilePicker.exe` again. Within a
+second the live copy re-raises its popup (or shows a tray balloon if nothing is
+queued); if the live copy's UI thread is wedged, wait ~8 s and click again and
+the new launch takes over and resumes any pending popup file. Either way, send
+`FilePicker.log` from the last start — the new lines say exactly what happened
+(and a `WATCHDOG:` line, if any, names the blocking call with its stack).
+If the log shows `popup mapped: … visible=False` / `state='normal'` on a
+Windows *virtual desktop* setup, the popup was opened on another desktop
+(Windows cloaks it as "not visible"): switch back to that desktop (Win+Ctrl+←)
+or launch FilePicker from the desktop you work on.
+
 ## Usage
 
 **From source (dev):**
@@ -688,6 +766,7 @@ available and the updater picks it up automatically.
 ```
 filepicker/
 ├── main.py          # entry point & controller
+├── instance.py      # single-instance lock, heartbeat, wake request & takeover
 ├── config.py        # ConfigManager (load/save config.json)
 ├── watcher.py       # watchdog-based folder watcher + lock debounce
 ├── popup.py         # customtkinter metadata popup

@@ -82,7 +82,9 @@ def visible(window) -> bool:
     as far as Tk knows while Win32 keeps it hidden (CustomTkinter briefly
     withdraws every new window to colour its title bar, and a mis-ordered
     revert can leave it that way). On Windows the answer therefore comes from
-    ``IsWindowVisible`` on the real top-level handle.
+    ``IsWindowVisible`` on the real top-level handle, AND a DWM-cloaked window
+    counts as not visible: Windows reports a window on ANOTHER virtual desktop
+    (or a suspended UWP frame) as visible while the user cannot see it at all.
     """
     if sys.platform == "win32":
         try:
@@ -93,7 +95,23 @@ def visible(window) -> bool:
             user32.IsWindowVisible.restype = wintypes.BOOL
             hwnd = _hwnd(window)
             if hwnd:
-                return bool(user32.IsWindowVisible(hwnd))
+                if not user32.IsWindowVisible(hwnd):
+                    return False
+                try:
+                    dwmapi = ctypes.windll.dwmapi
+                    dwmapi.DwmGetWindowAttribute.argtypes = [
+                        wintypes.HWND, wintypes.DWORD, ctypes.c_void_p,
+                        wintypes.DWORD]
+                    dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
+                    cloaked = ctypes.c_int(0)
+                    hr = dwmapi.DwmGetWindowAttribute(
+                        hwnd, 14,  # DWMWA_CLOAKED
+                        ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+                    if hr == 0 and cloaked.value != 0:
+                        return False
+                except Exception:
+                    pass
+                return True
         except Exception:
             pass  # fall through to the Tk answer
     try:
