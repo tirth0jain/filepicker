@@ -14,6 +14,10 @@ github_token.txt
 *_token.txt
 FilePicker.log
 FilePicker.trace.log
+# The rolling 3-day log FilePicker uploads to the repo (logpush.py) lives in
+# logs/ — keep local log files ignored, un-ignore only that one path.
+logs/*
+!logs/FilePicker.log
 CONTEXT.md
 .localtests/
 

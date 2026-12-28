@@ -18,6 +18,9 @@ on:
       - '**/config.json'
       - '*.md'
       - '**/*.md'
+      # Hourly log uploads (logs/FilePicker.log, see logpush.py) are data, not
+      # code: they must never trigger a Windows build / new release / update.
+      - 'logs/**'
   workflow_dispatch:
     inputs:
       force_build:

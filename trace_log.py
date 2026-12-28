@@ -38,27 +38,46 @@ def _candidates():
     if override:
         yield Path(override).expanduser()
         return
+    app_dir = None
+    settings_dir = None
+    shared = False
     try:
-        from localsettings import app_directory
-        yield app_directory() / "FilePicker.trace.log"
+        from localsettings import (app_directory, install_is_shared,
+                                   settings_directory)
+        app_dir = app_directory()
+        settings_dir = settings_directory()
+        shared = bool(install_is_shared(app_dir))
     except Exception:
         pass
-    try:
-        from localsettings import settings_directory
-        yield settings_directory() / "FilePicker.trace.log"
-    except Exception:
-        pass
+    # On a SHARED install (everybody runs the exe from one server folder) the
+    # trace goes to this person's own %LOCALAPPDATA%\FilePicker first, exactly
+    # like FilePicker.log: one trace on the share would interleave every
+    # colleague's lines (and `logpush` would upload that shared mixture).
+    dirs = []
+    if shared and settings_dir is not None:
+        dirs.append(settings_dir)
+    if app_dir is not None:
+        dirs.append(app_dir)
+    if settings_dir is not None and settings_dir not in dirs:
+        dirs.append(settings_dir)
+    for directory in dirs:
+        yield directory / "FilePicker.trace.log"
     import tempfile
     yield Path(tempfile.gettempdir()) / "FilePicker.trace.log"
 
 
-def _open_target() -> Optional[Path]:
-    """Pick a writable target once (rotate/truncate an oversized one)."""
+def _open_target(truncate: bool = True) -> Optional[Path]:
+    """Pick a writable target once (rotate/truncate an oversized one).
+
+    ``truncate=False`` leaves an oversized file alone — used by ``logpush``
+    when a one-shot ``--push-logs`` touches the trace before the app has
+    started, so inspecting/uploading the trace can never wipe it.
+    """
     global _path, _initialised
     for candidate in _candidates():
         try:
             candidate.parent.mkdir(parents=True, exist_ok=True)
-            if not _initialised:
+            if not _initialised and truncate:
                 try:
                     if candidate.exists() and candidate.stat().st_size > _MAX_BYTES:
                         candidate.write_text("", encoding="utf-8")
@@ -74,12 +93,13 @@ def _open_target() -> Optional[Path]:
     return None
 
 
-def trace(message: str) -> None:
+def trace(message: str, truncate_if_big: bool = True) -> None:
     """Append one line to the independent trace log. Never raises."""
     global _path
     try:
         with _lock:
-            target = _path if _path is not None else _open_target()
+            target = _path if _path is not None \
+                else _open_target(truncate_if_big)
             if target is None:
                 return
             now = time.time()
@@ -94,7 +114,7 @@ def trace(message: str) -> None:
                 # Target became unwritable (locked / removed): re-pick on the
                 # next write, and try the fallback once right now.
                 _path = None
-                fallback = _open_target()
+                fallback = _open_target(truncate_if_big)
                 if fallback is not None and fallback != target:
                     try:
                         with open(fallback, "a", encoding="utf-8") as fh:
@@ -106,11 +126,26 @@ def trace(message: str) -> None:
         pass
 
 
-def trace_path() -> Optional[Path]:
-    """The trace file in use (or the first candidate), for the log header."""
+def trace_path(create: bool = True) -> Optional[Path]:
+    """The trace file in use, for the log header / logpush.
+
+    ``create=False`` never opens, creates or truncates anything: it returns the
+    file in use if this process already initialised the trace, else the first
+    existing candidate (or None).  logpush uses that so uploading/merging a
+    trace can never disturb the live trace file.
+    """
     try:
         with _lock:
-            target = _path if _path is not None else _open_target()
-            return target
+            if _path is not None:
+                return _path
+            if not create:
+                for candidate in _candidates():
+                    try:
+                        if candidate.exists():
+                            return candidate
+                    except OSError:
+                        continue
+                return None
+            return _open_target()
     except Exception:
         return None

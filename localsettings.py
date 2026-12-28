@@ -109,6 +109,23 @@ def log_path() -> Path:
     return settings_directory() / "FilePicker.log"
 
 
+def main_log_path() -> Path:
+    """Where the main FilePicker.log lives on this copy.
+
+    The single source of truth for both ``main._setup_file_logging`` and
+    ``logpush`` (the hourly upload): the app folder for a normal install, and
+    this person's own ``%LOCALAPPDATA%\\FilePicker`` on a shared install.
+    ``FILEPICKER_LOG_FILE`` overrides it (tests / custom setups).
+    """
+    override = os.environ.get("FILEPICKER_LOG_FILE", "").strip()
+    if override:
+        return Path(override).expanduser()
+    app_dir = app_directory()
+    if install_is_shared(app_dir):
+        return log_path()
+    return app_dir / "FilePicker.log"
+
+
 # --------------------------------------------------------------------------
 # Who is running this copy
 # --------------------------------------------------------------------------

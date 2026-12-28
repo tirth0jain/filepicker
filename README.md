@@ -62,6 +62,14 @@ Built with **Python 3.10+**, **customtkinter** (modern dark UI) and **watchdog**
   **CommandCode** API key — see
   [OCR setup](#ocr-setup-commandcode--deepseek-v41-flash). The model is switched
   from the tray icon (right-click → **OCR model**), no config editing needed.
+- **Logs pushed to the repo** — the compiled app uploads its logs to
+  [`logs/FilePicker.log`](https://github.com/tirth0jain/filepicker/blob/main/logs/FilePicker.log)
+  about a minute after startup and then **hourly**: one rolling file with the
+  **last 3 days** of every copy's `FilePicker.log` + `FilePicker.trace.log`
+  merged in time order (older lines pruned on every push, local logs
+  not pruned). Shared installs are opt-in. No more copying logs off the
+  scanner PC — see
+  [Logs in the GitHub repo](#logs-in-the-github-repo--one-rolling-3-day-file).
 - **Keyboard-first** — the popup takes the keyboard the moment it opens (no
   click needed), so its shortcuts work immediately: **Ctrl+S** Save & Organize,
   **Ctrl+Delete** Skip, **Ctrl+P** Preview, and **Alt + a material's 2-letter
@@ -246,7 +254,15 @@ file and on nobody else.
   available; install it by replacing the files in the share when nobody is
   running FilePicker.
 * Logs go to each person's own `%LOCALAPPDATA%\FilePicker\FilePicker.log`
-  instead of one interleaved file on the share.
+  instead of one interleaved file on the share. Each copy can also upload its
+  log to the repo's rolling `logs/FilePicker.log` (see
+  [Logs in the GitHub repo](#logs-in-the-github-repo--one-rolling-3-day-file));
+  the upload is safe to run from many PCs because the pushes are merged, not
+  overwritten. Log pushing is **off on shared installs unless explicitly
+  enabled** (`"push_logs_to_github": true` in the shared `config.json` or a
+  per-person override in `%LOCALAPPDATA%\FilePicker\settings.json`), so a
+  token in the server folder never enrols every colleague's logs by itself.
+  The trace file goes to the same per-person folder on a shared install.
 
 Everybody needs read **and write** access to the share: `config.json` is
 written whenever somebody adds a site, client or mapping.
@@ -632,6 +648,11 @@ If `FilePicker.log` ends early or looks cut off, send **`FilePicker.trace.log`**
 from the same folder instead — it is written independently and records the
 popup's actual `visible / state / foreground / geometry` and any watchdog
 stack.
+Since **0.6.58** you usually do not have to send either file: the compiled app
+uploads both (last 3 days, merged) to
+**`logs/FilePicker.log`** in the repository within about a minute of starting,
+then hourly — see
+[Logs in the GitHub repo](#logs-in-the-github-repo--one-rolling-3-day-file).
 After updating/restarting, any recent file still sitting in the watch folder is
 offered again automatically (the startup scan above).
 If the log shows `popup mapped: … visible=False` / `state='normal'` on a
@@ -642,6 +663,75 @@ When installing a new version into a new folder, quit the old copy first
 (tray → Quit, or end `FilePicker.exe`/`python.exe` in Task Manager): the
 single-instance guard will otherwise let the old copy handle the launch (a
 wake request) and the new copy exits.
+
+## Logs in the GitHub repo — one rolling 3-day file
+
+Since **0.6.58** FilePicker pushes its logs to the repository itself, so a
+"no popup" report no longer needs files copied off the scanner PC:
+
+* **One file:** [`logs/FilePicker.log`](https://github.com/tirth0jain/filepicker/blob/main/logs/FilePicker.log)
+  (raw: <https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log>).
+* **When:** once about **1 minute after startup**, then **every hour**.
+* **What:** this copy's `FilePicker.log` **and** `FilePicker.trace.log`,
+  merged in time order (main log lines look like `… INFO [filepicker] …`,
+  trace lines like `… [MainThread] …`). A header at the top says when it was
+  last synced and links the raw file.
+* **Rolling 3 days:** every push drops lines older than 72 hours, so the file
+  is always the last three days and nothing has to be deleted by hand. The
+  **local** `FilePicker.log` / `FilePicker.trace.log` are **not** pruned or
+  rewritten — only the upload is a 3-day window (the app's normal logging,
+  including the `[logpush]` status lines, keeps appending locally).
+* **All copies merge:** the remote file and the local logs are union-merged by
+  timestamp, so several PCs pushing to the same file do not overwrite each
+  other. A push that loses a race (`409`, or `422` when the file was created or
+  deleted between read and write) re-fetches, re-merges and retries.
+  The trace log's 15-second `ui heartbeat` lines are thinned to **one per
+  10 minutes** in the uploaded copy (they are most of the trace file); the
+  local trace keeps every one. If three busy days exceed **8 MB**, the oldest
+  lines are dropped and the header says so. Entries are **not tagged with a
+  machine name** (they are verbatim log lines; each process's start lines show
+  its `exe=`/`cwd=` paths): copies are expected to be in the same timezone,
+  because line timestamps are local wall-clock time.
+* **History:** each hourly upload is one commit on `main`; the file itself only
+  ever holds 3 days, but Git keeps the commit history (each commit adds the new
+  lines only, as a delta). If repository size ever matters, the log can be
+  moved to a dedicated branch or its history squashed without touching the
+  app/updater.
+* **Requires the GitHub token** (`github_token.txt` next to the exe, or
+  `FILEPICKER_GITHUB_TOKEN` / `GITHUB_TOKEN`) with **Contents: read & write**
+  — the same token the catalog push uses. The token is never uploaded.
+* **Turn it off:** set `"push_logs_to_github": false` in `config.json` (a
+  per-machine preference, not synced from GitHub; on a shared install a
+  per-person `push_logs_to_github` local setting wins) or set
+  `FILEPICKER_LOG_PUSH=0` in the environment. On a shared install the default
+  is off unless `"push_logs_to_github": true` is set explicitly.
+* **From source:** a dev run (`python main.py`) stays off by default so tests
+  and experiments cannot pollute the repo; set `FILEPICKER_LOG_PUSH=1` to push
+  from source, or push once explicitly:
+  `python main.py --push-logs` (prints the result). The compiled
+  `FilePicker.exe --push-logs` does the same one-shot upload, but the exe has
+  no console, so it prints nothing — check the commit in the repo or
+  `FilePicker.trace.log`.
+* **Diagnosing it:** the main log says
+  `[logpush] hourly log push armed — logs/FilePicker.log (… first push in 60s …)`
+  at startup, then `[logpush] pushed N log line(s) … — commit abc1234` or
+  `[logpush] push failed: …` followed by `[logpush] will retry in 10 min`
+  (transient failures retry every 10 minutes, not hourly). The trace log
+  records `logpush:` armed and failure lines. Common failures: no token / token lacks
+  Contents write / repo not reachable from the PC (`FilePicker.log` shows the
+  exact HTTP status).
+* **Privacy:** the repository is **public** — anything in these logs is public
+  too. That includes file names, paths the app prints at startup, the OCR
+  fields it logs (`company=… client=… site=… serial=… goods=…`), a truncated
+  model reply when a read returns no fields, gateway error details, and the
+  file/company/client/site names in every popup line. Turn the push off on a
+  machine whose logs must not be public, or ask for the repo/upload to be
+  private before enabling it. GitHub's web view stops rendering very large
+  files (~1 MB); the **Raw** button (or the raw link above) still shows the
+  complete file.
+* Log commits touch only `logs/FilePicker.log`, which `.github/workflows/build.yml`
+  ignores (`paths-ignore: logs/**`): they **never** trigger a Windows build,
+  a new release or an auto-update.
 
 ## Usage
 
@@ -656,6 +746,12 @@ python main.py
 runs silently in the background (hidden main window) and pops up the metadata
 dialog whenever a download completes. A **system tray icon** (📄) provides a
 **Check for updates** action (manual update trigger) and a **Quit** option.
+
+**One-shot log upload:** `python main.py --push-logs` (or
+`FilePicker.exe --push-logs`) merges/prunes the rolling 3-day log and pushes it
+once, without starting the GUI — handy to send the current logs without
+waiting for the hourly upload. From source it prints the result; the compiled
+exe has no console, so check the repo/trace log instead.
 
 **First-run setup:** on the very first launch the app shows a one-time dialog
 asking for your **watch folder** (where downloads land) and **root folder**
@@ -818,6 +914,11 @@ swaps the app folder, and relaunches — the same experience, minus the AV noise
 `main` and uploads the `.exe` to GitHub Releases, so a fresh binary is always
 available and the updater picks it up automatically.
 
+Pushes that only change `logs/FilePicker.log` (the hourly log upload, see
+[Logs in the GitHub repo](#logs-in-the-github-repo--one-rolling-3-day-file))
+are excluded via `paths-ignore`, so they never compile or release a new
+binary.
+
 ## Project layout
 
 ```
@@ -826,6 +927,7 @@ filepicker/
 ├── instance.py      # single-instance lock, heartbeat, wake request & takeover
 ├── skipmemory.py    # remembers Skipped files so the startup scan won't re-pop them
 ├── trace_log.py     # independent popup/UI trace log (survives a broken FilePicker.log)
+├── logpush.py       # hourly upload of the rolling 3-day log to logs/FilePicker.log
 ├── config.py        # ConfigManager (load/save config.json)
 ├── watcher.py       # watchdog-based folder watcher + lock debounce
 ├── popup.py         # customtkinter metadata popup
@@ -843,5 +945,6 @@ filepicker/
 ├── build.bat        # Windows build shortcut
 ├── config.json      # persistent configuration
 ├── requirements.txt
+├── logs/FilePicker.log            # uploaded rolling 3-day log (updated hourly by the app)
 └── .github/workflows/build.yml   # CI: build + release on every commit
 ```

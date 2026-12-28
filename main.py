@@ -30,6 +30,7 @@ import customtkinter as ctk
 
 from config import ConfigManager
 from instance import WAKE_MAX_AGE as _WAKE_MAX_AGE
+import logpush
 import skipmemory
 from ocr import MAX_CONCURRENT_OCR as _OCR_MAX
 from organizer import (OrganizeRequest, organize, output_paths,
@@ -97,18 +98,14 @@ def _setup_file_logging() -> None:
     the shared folder is one more thing that can fail on a read-only share.
     """
     try:
-        from localsettings import app_directory, install_is_shared, log_path
+        from localsettings import app_directory, install_is_shared, main_log_path
 
         app_dir = app_directory()
         shared = install_is_shared(app_dir)
-        if shared:
-            log_file = log_path()
-        elif (getattr(sys, "frozen", False)
-                or bool(getattr(sys, "nuitka_standalone", False))
-                or Path(sys.executable).name.lower() == "filepicker.exe"):
-            log_file = Path(sys.executable).parent / "FilePicker.log"
-        else:
-            log_file = Path(__file__).resolve().parent / "FilePicker.log"
+        # Single source of truth, shared with logpush (the hourly upload):
+        # app folder normally, per-person %LOCALAPPDATA%\FilePicker on a shared
+        # install, FILEPICKER_LOG_FILE override for tests/custom setups.
+        log_file = main_log_path()
         import logging
 
         log_file.parent.mkdir(parents=True, exist_ok=True)
@@ -266,6 +263,10 @@ class FilePickerController:
         self._trace_beat = 0
         self._watchdog_stop = threading.Event()
         self._watchdog_logged: Dict[str, float] = {}
+        # Hourly log upload to GitHub (logpush.py) — runs on its own daemon
+        # thread, never on the popup loop.
+        self._log_sync_stop = threading.Event()
+        self._log_sync_thread: Optional[threading.Thread] = None
         self._pending_update = None  # (update_dict, staged_path) awaiting install
         self._update_dialog_open = False  # true while the "updating" dialog is up
         # Failed install attempts per release tag -> (attempts, next try at
@@ -1756,6 +1757,10 @@ class FilePickerController:
         # and a second launch can ask us to re-raise the popup.
         self._root.after(_HEARTBEAT_MS, self._heartbeat_tick)
         self._schedule_update_checks()
+        # Push FilePicker.log + FilePicker.trace.log to the repo's single
+        # rolling logs/FilePicker.log (3-day window): ~1 min after startup,
+        # then hourly. On its own daemon thread — never on the popup loop.
+        self._start_log_sync()
         # NOTE: no background config pull — the config is fetched only when a
         # popup opens (see popup._start_config_poll). A periodic pull would
         # fight the user edit/push workflow (it kept reverting hand-made
@@ -1783,6 +1788,7 @@ class FilePickerController:
             trace("main loop exited")
             print("[filepicker] main loop exited")
             self._watchdog_stop.set()
+            self._log_sync_stop.set()
             watcher = self._watcher
             if watcher is not None:
                 watcher.stop()
@@ -2327,6 +2333,43 @@ class FilePickerController:
         except Exception as exc:
             print(f"[filepicker] updater unavailable: {exc}")
 
+    def _start_log_sync(self) -> None:
+        """Start the hourly log upload (logpush.py) on its own daemon thread.
+
+        The compiled app uploads this copy's logs to the repo's single rolling
+        ``logs/FilePicker.log`` (last 3 days, all copies merged) about a minute
+        after startup and then hourly. A source checkout (``python main.py``)
+        stays off unless ``FILEPICKER_LOG_PUSH=1``, so dev runs and tests never
+        touch the repo; ``python main.py --push-logs`` pushes once explicitly.
+
+        Nothing here may disturb the popup loop: the thread only reads the log
+        files and calls the GitHub API, and every failure is swallowed into a
+        log line.
+        """
+        try:
+            if self._log_sync_thread is not None:
+                return
+            if not logpush.push_enabled(self.config):
+                reason = logpush.disabled_reason(self.config)
+                if logpush.is_compiled() or os.environ.get("FILEPICKER_LOG_PUSH"):
+                    print(f"[logpush] hourly log push is off — {reason}")
+                return
+            self._log_sync_stop.clear()
+            thread = threading.Thread(
+                target=logpush.run_hourly,
+                kwargs={"stop": self._log_sync_stop, "config": self.config,
+                        "echo": print},
+                name="filepicker-log-push", daemon=True)
+            self._log_sync_thread = thread
+            thread.start()
+            print(f"[logpush] hourly log push armed — {logpush.remote_display()} "
+                  f"(last {logpush.RETENTION_DAYS} days; first push in "
+                  f"{int(logpush.INITIAL_DELAY)}s, then every "
+                  f"{int(logpush.SYNC_INTERVAL // 60)} min)")
+            trace(f"logpush armed: {logpush.remote_display()}")
+        except Exception as exc:
+            print(f"[logpush] log push unavailable: {exc}")
+
     def _stage_update(self, update: dict, staged) -> None:
         """Record a staged update (main thread) and apply once idle."""
         self._pending_update = (update, staged)
@@ -2428,6 +2471,21 @@ def main() -> None:
         print(f"Push enabled: {cfg._github_push_enabled()} (live={cfg.enable_live_config}, push={cfg.enable_github_push})")
         ok = cfg.push_to_github(reason="FilePicker: manual --push-config")
         print("Push succeeded." if ok else "Push skipped/failed (check token and enable_github_push).")
+        return
+    if "--push-logs" in args:
+        # Explicit one-shot upload of the rolling 3-day log (logpush.py). Works
+        # from source and from the exe regardless of push_logs_to_github /
+        # FILEPICKER_LOG_PUSH; only a GitHub token is required. One-shot flags
+        # run before file logging so console output stays visible.
+        result = logpush.sync_once(echo=print)
+        if result.pushed:
+            print(f"[logpush] done — {result.entries} line(s), "
+                  f"{logpush.format_size(result.bytes)}")
+        elif result.ok:
+            print("[logpush] done — nothing new to push")
+        else:
+            print(f"[logpush] FAILED: {result.error or result.skipped}")
+            raise SystemExit(1)
         return
 
     _setup_file_logging()

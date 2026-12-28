@@ -330,6 +330,18 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     # _read_opencode_token) and one machine enabling it must not force it on
     # every install.
     "enable_ocr": True,
+    # Upload this copy's logs (FilePicker.log + FilePicker.trace.log) to the
+    # repo's logs/FilePicker.log once an hour (about a minute after startup),
+    # with a rolling 3-day window — see logpush.py. Requires a GitHub token
+    # (github_token.txt, Contents: write); the token is the real gate. This is
+    # a per-machine preference: it is NOT synced from the GitHub config (set
+    # false on a PC that must not upload; on a shared install a per-person
+    # override in the local settings file wins). Shared installs are OFF by
+    # default (the key must be explicitly true in the shared config or in a
+    # person's local settings), so a token in the share does not enrol every
+    # colleague's logs. Note the repository is public, so anything logged
+    # there is public too.
+    "push_logs_to_github": True,
     # Open the file preview automatically with every popup. Set to false to
     # start with the metadata form only (Ctrl+P / the Preview button still
     # toggles it).
@@ -2190,6 +2202,27 @@ class ConfigManager:
         if val is None:
             # Old config without the flag — enable automatically when token exists
             return bool(_read_github_token()) and self.enable_live_config
+        return bool(val)
+
+    @property
+    def push_logs_to_github(self) -> bool:
+        """Whether this copy uploads its rolling log to the GitHub repo.
+
+        A per-machine preference (see logpush.py), NOT part of the synced
+        config flags: setting it false on one PC keeps that PC's logs out of
+        the repo without touching every other install. Missing in old
+        config.json files → default true on a normal install (the GitHub
+        token is the real gate), but **false on a shared install**: a token
+        sitting in the server folder must not start uploading every
+        colleague's logs unless the shared config or that person's local
+        settings explicitly enables it. A per-person override always wins.
+        """
+        override = self.local_override("push_logs_to_github")
+        if override is not None:
+            return bool(override)
+        val = self.load().get("push_logs_to_github", None)
+        if val is None:
+            return not self.shared_install
         return bool(val)
 
     def _github_push_enabled(self) -> bool:

@@ -33,6 +33,7 @@
   },
   "enable_live_config": true,
   "enable_github_push": true,
+  "push_logs_to_github": true,
   "auto_start": true,
   "enable_ocr": true,
   "ocr_model": "deepseek/deepseek-v4.1-flash",
