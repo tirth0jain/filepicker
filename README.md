@@ -526,10 +526,10 @@ FilePicker is a hidden tray app with no window of its own, so double-clicking
   `wake request … bringing the popup to the front`).
 * **A wedged copy is replaced automatically.** The live copy's UI thread
   refreshes a heartbeat in `%LOCALAPPDATA%\FilePicker\instance.lock` every
-  second (also while a popup is open). If the heartbeat is stale (8 s) — the UI
-  thread is blocked and is never going to show a popup — the next launch
-  **takes over** and the stuck old process exits itself (`took over from an
-  unresponsive FilePicker`). A second launch within 8 s of a healthy copy is
+  second (also while a popup is open). If the heartbeat is stale (8 s of missing beats; ~10 s after the UI
+  thread actually stopped) — the UI thread is blocked and is never going to
+  show a popup — the next launch **takes over** and the stuck old process exits
+  itself (`took over from an unresponsive FilePicker`). A second launch within 8 s of a healthy copy is
   treated as "show me the popup", not as a takeover.
 * **Launching a newer build replaces the running older one.** The lock records
   the owner's version. Start 0.6.57 while an older 0.6.5x copy still runs and
@@ -624,8 +624,8 @@ different files for it.
 
 **What to do if no popup appears:** click `FilePicker.exe` again. Within a
 second the live copy re-raises its popup (or shows a tray balloon if nothing is
-queued); if the live copy's UI thread is wedged, wait ~8 s and click again and
-the new launch takes over and resumes any pending popup file. Either way, send
+queued); if the live copy's UI thread is wedged, wait ~10 s and click again
+and the new launch takes over and resumes any pending popup file. Either way, send
 `FilePicker.log` from the last start — the new lines say exactly what happened
 (and a `WATCHDOG:` line, if any, names the blocking call with its stack).
 If `FilePicker.log` ends early or looks cut off, send **`FilePicker.trace.log`**
