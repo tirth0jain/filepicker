@@ -1,4 +1,181 @@
 # FilePicker logs — rolling 3-day window, all copies merged, oldest first.
-# Last sync: 2026-12-28 11:05 UTC · FilePicker 0.6.58 · sources: FilePicker.log + FilePicker.trace.log
+# Last sync: 2026-12-29 08:22 UTC · FilePicker 0.6.59 · sources: FilePicker.log + FilePicker.trace.log
 # Times are local to the PC that wrote each line. Trace `ui heartbeat` lines are thinned to one per 10 min.
 # Full file: https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log
+2026-12-28 15:14:40,500 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.55 shared=False frozen=False pid=19328
+2026-12-28 15:14:40,500 INFO [filepicker] start v0.6.55 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64
+2026-12-28 15:14:40,512 INFO [config] folded stale catalog spellings (see CATALOG_FOLDS)
+2026-12-28 15:14:40,807 INFO [filepicker] auto-start check: target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.1-f638f57-win64\FilePicker.exe"), shortcut=no, working=NO
+2026-12-28 15:14:40,807 INFO [startup] auto-start missing or stale — repairing (target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.1-f638f57-win64\FilePicker.exe"), shortcut=no, working=NO)
+2026-12-28 15:14:40,825 INFO [filepicker] OCR enabled — every delivery note is read on arrival (8 at once)
+2026-12-28 15:14:40,825 INFO [filepicker] OCR pool ready (provider=claude, model=claude-haiku, concurrent=8, thinking=off, token=yes)
+2026-12-28 15:14:40,833 INFO [filepicker] main loop starting — popup loop armed
+2026-12-28 15:14:40,887 INFO [filepicker] popup loop running (main loop started)
+2026-12-28 15:14:41,546 INFO [filepicker] Watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads…
+2026-12-28 15:14:41,546 INFO [filepicker] tray icon ready in 719 ms
+2026-12-28 15:14:41,546 INFO [filepicker] watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads (attempt 1)
+2026-12-28 15:14:42,428 INFO [startup] the Startup shortcut C:\Users\Manish\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\FilePicker.lnk exists but cannot be read back (the file has no target in it (PowerShell said 'D:\\1 SCANNER\\Users\\Desktop\\FilePicker-0.6.55-2619898-win64\\FilePicker.exe')) — Windows may ignore it; the Run key still starts the app
+2026-12-28 15:14:43,226 INFO [filepicker] auto-start OK — FilePicker will launch at Windows login
+2026-12-28 15:14:43,226 INFO [startup] auto-start repaired (target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe"), shortcut=unreadable, working=yes)
+2026-12-28 15:16:19,878 INFO [filepicker] file ready: RS-DC-26-27-1.pdf — queued for popup (1 waiting)
+2026-12-28 15:16:19,881 INFO [ocr] reading RS-DC-26-27-1.pdf …
+2026-12-28 15:16:26,763 INFO [ocr] RS-DC-26-27-1.pdf: company='Ruby Steel' client='COWTOWN INFOTECH SERVICES LIMITED' site='Lodha Regalia Tower 2' serial='1' goods='731814- Anchor Fastner, 721030- GI SHEET (NOS)'
+2026-12-28 15:16:26,763 INFO [ocr] RS-DC-26-27-1.pdf: read in 4.5s, render 2.4s, image 0.28MB, mode=claude-cli, 670 tokens
+2026-12-28 15:44:51,414 INFO [filepicker] update v0.6.56-2ce5e49 downloaded; will install once all files are processed
+2026-12-29 10:18:51,710 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.55 shared=False frozen=False pid=14056
+2026-12-29 10:18:51,724 INFO [filepicker] start v0.6.55 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=C:\WINDOWS\system32
+2026-12-29 10:18:51,738 INFO [filepicker] took over from an unresponsive FilePicker (pid=19328, heartbeat 56788.0s ago)
+2026-12-29 10:18:51,740 INFO [config] folded stale catalog spellings (see CATALOG_FOLDS)
+2026-12-29 10:18:52,145 INFO [filepicker] auto-start OK — FilePicker will launch at Windows login
+2026-12-29 10:18:52,145 INFO [filepicker] auto-start check: target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe"), shortcut=unreadable, working=yes
+2026-12-29 10:18:54,948 INFO [filepicker] OCR enabled — every delivery note is read on arrival (8 at once)
+2026-12-29 10:18:54,950 INFO [filepicker] OCR pool ready (provider=claude, model=claude-haiku, concurrent=8, thinking=off, token=yes)
+2026-12-29 10:18:54,953 INFO [filepicker] main loop starting — popup loop armed
+2026-12-29 10:18:54,983 INFO [filepicker] Watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads…
+2026-12-29 10:18:54,984 INFO [filepicker] tray icon ready in 31 ms
+2026-12-29 10:18:54,984 INFO [filepicker] watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads (attempt 1)
+2026-12-29 10:18:55,009 INFO [filepicker] popup loop running (main loop started)
+2026-12-29 10:18:57,868 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.55 shared=False frozen=False pid=1956
+2026-12-29 10:18:57,868 INFO [filepicker] start v0.6.55 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64
+2026-12-29 10:18:57,874 INFO [filepicker] another FilePicker is already running (pid=14056, heartbeat 0.9s ago) — asked it to bring its popup to the front; this launch exits
+2026-12-29 10:18:58,136 INFO [filepicker] no popup is open to raise (waiting files: 0)
+2026-12-29 10:18:58,136 INFO [filepicker] wake request (0.3s old) from a second launch — bringing the popup to the front
+2026-12-29 10:19:08,537 INFO [filepicker] update v0.6.58-7ddf497 downloaded; will install once all files are processed
+2026-12-29 10:19:11,983 INFO [filepicker] idle; installing update v0.6.58-7ddf497…
+2026-12-29 10:19:21,998 INFO [filepicker] WATCHDOG: UI thread has not ticked for 11s — popup loop=running, popup_active=False, files waiting=0, building=None
+--- main thread stack ---
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2358, in <module>
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2242, in main
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2342, in _run_app
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1536, in run
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\customtkinter\windows\ctk_tk.py", line 162, in mainloop
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 1504, in mainloop
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 1967, in __call__
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 861, in callit
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1366, in go
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1389, in _finish_update
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 929, in install_update
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 422, in _cleanup_old_files_deep
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 417, in _remove
+--- end stack ---
+2026-12-29 10:19:43,054 INFO [filepicker] WATCHDOG: UI thread has not ticked for 32s — popup loop=running, popup_active=False, files waiting=0, building=None
+--- main thread stack ---
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2358, in <module>
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2242, in main
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2342, in _run_app
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1536, in run
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\customtkinter\windows\ctk_tk.py", line 162, in mainloop
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 1504, in mainloop
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 1967, in __call__
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 861, in callit
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1366, in go
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1389, in _finish_update
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 929, in install_update
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 422, in _cleanup_old_files_deep
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 417, in _remove
+--- end stack ---
+2026-12-29 10:19:57,599 INFO [updater] update v0.6.58 applied; relaunching…
+2026-12-29 10:19:58,124 INFO [updater] exiting old process 14056 for update
+2026-12-29 10:19:58,124 INFO [updater] relaunched D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe (attempt 1)
+2026-12-29 10:19:58,641 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.58 shared=False frozen=False pid=14168
+2026-12-29 10:19:58,641 INFO [filepicker] popup trace log: D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.trace.log
+2026-12-29 10:19:58,641 INFO [filepicker] start v0.6.58 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64
+2026-12-29 10:19:58,645 INFO [config] folded stale catalog spellings (see CATALOG_FOLDS)
+2026-12-29 10:19:59,204 INFO [filepicker] auto-start OK — FilePicker will launch at Windows login
+2026-12-29 10:19:59,204 INFO [filepicker] auto-start check: target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe"), shortcut=unreadable, working=yes
+2026-12-29 10:20:00,781 INFO [updater] resumed update: v0.6.55 -> v0.6.58
+2026-12-29 10:20:00,791 INFO [filepicker] OCR enabled — every delivery note is read on arrival (8 at once)
+2026-12-29 10:20:00,791 INFO [filepicker] OCR pool ready (provider=claude, model=claude-haiku, concurrent=8, thinking=off, token=yes)
+2026-12-29 10:20:00,797 INFO [filepicker] main loop starting — popup loop armed
+2026-12-29 10:20:00,817 INFO [filepicker] Watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads…
+2026-12-29 10:20:00,817 INFO [filepicker] watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads (attempt 1)
+2026-12-29 10:20:00,819 INFO [filepicker] tray icon ready in 16 ms
+2026-12-29 10:20:00,843 INFO [filepicker] popup loop running (main loop started)
+2026-12-29 13:32:37,381 INFO [filepicker] Already up to date.
+2026-12-29 13:33:06,106 INFO [filepicker] file ready: RS-DC-26-27-2.pdf — queued for popup (1 waiting)
+2026-12-29 13:33:06,109 INFO [ocr] reading RS-DC-26-27-2.pdf …
+2026-12-29 13:33:06,140 INFO [filepicker] popup 1 for RS-DC-26-27-2.pdf (0 more waiting)
+2026-12-29 13:33:06,151 INFO [filepicker] popup build: window (RS-DC-26-27-2.pdf)
+2026-12-29 13:33:06,590 INFO [filepicker] popup build: form ready (RS-DC-26-27-2.pdf)
+2026-12-29 13:33:06,728 INFO [filepicker] popup build: focus claimed (RS-DC-26-27-2.pdf)
+2026-12-29 13:33:06,728 INFO [filepicker] popup build: preview ready (RS-DC-26-27-2.pdf)
+2026-12-29 13:33:06,742 INFO [filepicker] popup ready (RS-DC-26-27-2.pdf)
+2026-12-29 13:33:07,389 INFO [filepicker] popup mapped: RS-DC-26-27-2.pdf visible=True state='normal' foreground=True geometry=1180x820+210+0
+2026-12-29 13:33:07,737 INFO [config] live config fetched via GitHub API (sha=c4aca92)
+2026-12-29 13:33:11,930 INFO [ocr] RS-DC-26-27-2.pdf: company='RUBY STEEL' client='RAYMOND REALTY LIMITED' site='RAYMOND PRIMIUM T-B' serial='2' goods='Consumable Goods - 18%'
+2026-12-29 13:33:11,930 INFO [ocr] RS-DC-26-27-2.pdf: read in 5.6s, render 0.2s, image 0.26MB, mode=claude-cli, 461 tokens
+2026-12-29 13:33:12,060 INFO [filepicker] OCR applied for RS-DC-26-27-2.pdf: FY 26-27; site 'RAYMOND PRIMIUM T-B' mapped to 'Raymond Premium'; client 'RAYMOND REALTY LIMITED' -> 'Raymond Limited'; materials ['Consumables']
+2026-12-29 13:33:15,507 INFO [filepicker] popup status: 1 for X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\RS-DC-26-27-2.pdf open 9s — visible=True state='normal' foreground=True geometry=1180x820+210+0
+2026-12-29 13:33:33,428 INFO [filepicker] Skipped — file left untouched in watch folder.
+2026-12-29 13:33:33,444 INFO [filepicker] popup 1 closed (RS-DC-26-27-2.pdf)
+2026-12-29 13:50:07,754 INFO [filepicker] update v0.6.59-23c6d07 downloaded; will install once all files are processed
+2026-12-29 13:50:10,852 INFO [filepicker] idle; installing update v0.6.59-23c6d07…
+2026-12-29 13:50:21,498 INFO [filepicker] WATCHDOG: UI thread has not ticked for 12s — popup loop=running, popup_active=False, files waiting=0, building=None
+--- main thread stack ---
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2667, in <module>
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2551, in main
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2651, in _run_app
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1786, in run
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\customtkinter\windows\ctk_tk.py", line 162, in mainloop
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 1504, in mainloop
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 1967, in __call__
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 861, in callit
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1604, in go
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1627, in _finish_update
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 929, in install_update
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 422, in _cleanup_old_files_deep
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 417, in _remove
+--- end stack ---
+2026-12-29 13:50:42,551 INFO [filepicker] WATCHDOG: UI thread has not ticked for 33s — popup loop=running, popup_active=False, files waiting=0, building=None
+--- main thread stack ---
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2667, in <module>
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2551, in main
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2651, in _run_app
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1786, in run
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\customtkinter\windows\ctk_tk.py", line 162, in mainloop
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 1504, in mainloop
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 1967, in __call__
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 861, in callit
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1604, in go
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1627, in _finish_update
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 929, in install_update
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 422, in _cleanup_old_files_deep
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 417, in _remove
+--- end stack ---
+2026-12-29 13:51:03,601 INFO [filepicker] WATCHDOG: UI thread has not ticked for 54s — popup loop=running, popup_active=False, files waiting=0, building=None
+--- main thread stack ---
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2667, in <module>
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2551, in main
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 2651, in _run_app
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1786, in run
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\customtkinter\windows\ctk_tk.py", line 162, in mainloop
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 1504, in mainloop
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 1967, in __call__
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\tkinter\__init__.py", line 861, in callit
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1604, in go
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\main.py", line 1627, in _finish_update
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 929, in install_update
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 422, in _cleanup_old_files_deep
+  File "D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\updater.py", line 417, in _remove
+--- end stack ---
+2026-12-29 13:51:05,675 INFO [updater] update v0.6.59 applied; relaunching…
+2026-12-29 13:51:06,210 INFO [updater] exiting old process 14168 for update
+2026-12-29 13:51:06,210 INFO [updater] relaunched D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe (attempt 1)
+2026-12-29 13:51:06,851 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.59 shared=False frozen=False pid=6776
+2026-12-29 13:51:06,851 INFO [filepicker] popup trace log: D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.trace.log
+2026-12-29 13:51:06,851 INFO [filepicker] start v0.6.59 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64
+2026-12-29 13:51:07,254 INFO [filepicker] auto-start OK — FilePicker will launch at Windows login
+2026-12-29 13:51:07,254 INFO [filepicker] auto-start check: target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe"), shortcut=unreadable, working=yes
+2026-12-29 13:51:08,760 INFO [updater] resumed update: v0.6.58 -> v0.6.59
+2026-12-29 13:51:08,772 INFO [filepicker] OCR enabled — every delivery note is read on arrival (8 at once)
+2026-12-29 13:51:08,772 INFO [filepicker] OCR pool ready (provider=claude, model=claude-haiku, concurrent=8, thinking=off, token=yes)
+2026-12-29 13:51:08,772 INFO [filepicker] main loop starting — popup loop armed
+2026-12-29 13:51:08,772 INFO [logpush] hourly log push armed — logs/FilePicker.log (tirth0jain/filepicker@main) (last 3 days; first push in 60s, then every 60 min)
+2026-12-29 13:51:08,772 [MainThread] logpush armed: logs/FilePicker.log (tirth0jain/filepicker@main)
+2026-12-29 13:51:08,772 [MainThread] main loop starting
+2026-12-29 13:51:08,777 INFO [filepicker] tray icon ready in 0 ms
+2026-12-29 13:51:08,786 INFO [filepicker] Watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads…
+2026-12-29 13:51:08,786 INFO [filepicker] watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads (attempt 1)
+2026-12-29 13:51:08,833 INFO [filepicker] popup loop running (main loop started)
+2026-12-29 13:51:08,833 [MainThread] popup loop running (first poll)
+2026-12-29 13:51:23,843 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
