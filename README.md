@@ -683,6 +683,12 @@ added the feature, but its compiled-build check missed Nuitka's phantom
   **local** `FilePicker.log` / `FilePicker.trace.log` are **not** pruned or
   rewritten — only the upload is a 3-day window (the app's normal logging,
   including the `[logpush]` status lines, keeps appending locally).
+* **In-place updates keep both logs (since 0.6.60):** `FilePicker.log` and
+  `FilePicker.trace.log` are on the updater's preserve list. Before 0.6.60
+  the stale-file cleanup deleted the trace file during an update (the
+  0.6.58 → 0.6.59 update wiped 0.6.58's trace, so the uploaded trace began at
+  the 0.6.59 start), and the main log survived only because logging held it
+  open.
 * **All copies merge:** the remote file and the local logs are union-merged by
   timestamp, so several PCs pushing to the same file do not overwrite each
   other. A push that loses a race (`409`, or `422` when the file was created or

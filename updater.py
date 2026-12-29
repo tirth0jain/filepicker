@@ -111,6 +111,13 @@ _PRESERVE_FILES = {
     "github_token.txt",
     "opencode_token.txt",
     "commandcode_token.txt",
+    # FilePicker's own logs.  ``FilePicker.log`` only survived updates by luck
+    # (the logging handler keeps it open, so the stale-file prune could not
+    # delete it); ``FilePicker.trace.log`` is opened per write and closed, so
+    # the 0.6.58 -> 0.6.59 update DELETED it and the uploaded trace started
+    # fresh at the new process (2026-12-29 field log).  Keep both.
+    "FilePicker.log",
+    "FilePicker.trace.log",
 }
 
 # Folders next to the app that hold the user's own data, not the build.
