@@ -648,7 +648,7 @@ If `FilePicker.log` ends early or looks cut off, send **`FilePicker.trace.log`**
 from the same folder instead — it is written independently and records the
 popup's actual `visible / state / foreground / geometry` and any watchdog
 stack.
-Since **0.6.58** you usually do not have to send either file: the compiled app
+Since **0.6.59** you usually do not have to send either file: the compiled app
 uploads both (last 3 days, merged) to
 **`logs/FilePicker.log`** in the repository within about a minute of starting,
 then hourly — see
@@ -666,8 +666,10 @@ wake request) and the new copy exits.
 
 ## Logs in the GitHub repo — one rolling 3-day file
 
-Since **0.6.58** FilePicker pushes its logs to the repository itself, so a
-"no popup" report no longer needs files copied off the scanner PC:
+Since **0.6.59** FilePicker pushes its logs to the repository itself, so a
+"no popup" report no longer needs files copied off the scanner PC. (0.6.58
+added the feature, but its compiled-build check missed Nuitka's phantom
+`python.exe` and never armed the push in the exe — fixed in 0.6.59.)
 
 * **One file:** [`logs/FilePicker.log`](https://github.com/tirth0jain/filepicker/blob/main/logs/FilePicker.log)
   (raw: <https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log>).
@@ -717,7 +719,12 @@ Since **0.6.58** FilePicker pushes its logs to the repository itself, so a
   at startup, then `[logpush] pushed N log line(s) … — commit abc1234` or
   `[logpush] push failed: …` followed by `[logpush] will retry in 10 min`
   (transient failures retry every 10 minutes, not hourly). The trace log
-  records `logpush:` armed and failure lines. Common failures: no token / token lacks
+  records `logpush:` armed and failure lines. **No `[logpush]` line at all** in
+  `FilePicker.log`? Before 0.6.59 that was the compiled-build detection bug
+  above — upgrade to 0.6.59. On 0.6.59 the compiled app prints either the
+  armed line or `[logpush] hourly log push is off — <reason>` (and the trace
+  log always records `logpush off: <reason>` when disabled). Common failures:
+  no token / token lacks
   Contents write / repo not reachable from the PC (`FilePicker.log` shows the
   exact HTTP status).
 * **Privacy:** the repository is **public** — anything in these logs is public

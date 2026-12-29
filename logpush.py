@@ -399,13 +399,41 @@ def github_token() -> Optional[str]:
 
 
 def is_compiled() -> bool:
-    """True when running from the compiled app (or FilePicker.exe)."""
+    """True when running from the compiled (Nuitka) app.
+
+    Nuitka standalone does **not** set ``sys.frozen`` in the build we ship and
+    reports its phantom ``<folder>\\python.exe`` as ``sys.executable`` (the
+    release zip contains no python.exe), so checking only those two things
+    called the installed exe a "source checkout".  0.6.58 therefore never
+    armed the hourly push on the scanner PC (its log had no ``[logpush]``
+    lines at all).  Delegate to ``updater._is_frozen()`` — the same helper the
+    updater and auto-start use, which sees Nuitka's ``__compiled__`` marker —
+    and keep the direct checks plus the ``FilePicker.exe`` next to the app as
+    fallbacks.
+    """
     try:
-        return bool(
-            getattr(sys, "frozen", False)
-            or getattr(sys, "nuitka_standalone", False)
-            or Path(sys.executable).name.lower() == "filepicker.exe"
-        )
+        from updater import _is_frozen
+        if _is_frozen():
+            return True
+    except Exception:
+        pass
+    try:
+        if globals().get("__compiled__"):
+            return True
+        if getattr(sys, "frozen", False) \
+                or bool(getattr(sys, "nuitka_standalone", False)):
+            return True
+        if Path(sys.executable).name.lower() == "filepicker.exe":
+            return True
+        # A compiled standalone folder has no main.py next to this module; a
+        # source checkout always does.  (Nuitka synthesises __file__ pointing
+        # into the app folder.)
+        if not (Path(__file__).resolve().parent / "main.py").exists():
+            return True
+        # Last resort: the release folder holds FilePicker.exe next to the
+        # phantom python.exe; a source checkout has no FilePicker.exe.
+        from localsettings import app_directory
+        return (app_directory() / "FilePicker.exe").exists()
     except Exception:
         return False
 

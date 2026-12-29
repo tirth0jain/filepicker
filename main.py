@@ -2353,6 +2353,7 @@ class FilePickerController:
                 reason = logpush.disabled_reason(self.config)
                 if logpush.is_compiled() or os.environ.get("FILEPICKER_LOG_PUSH"):
                     print(f"[logpush] hourly log push is off — {reason}")
+                trace(f"logpush off: {reason}")
                 return
             self._log_sync_stop.clear()
             thread = threading.Thread(
