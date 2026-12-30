@@ -1,5 +1,5 @@
 # FilePicker logs — rolling 3-day window, all copies merged, oldest first.
-# Last sync: 2026-12-30 09:44 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
+# Last sync: 2026-12-30 10:44 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
 # Times are local to the PC that wrote each line. Trace `ui heartbeat` lines are thinned to one per 10 min.
 # Full file: https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log
 2026-12-28 15:14:40,500 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.55 shared=False frozen=False pid=19328
@@ -419,3 +419,10 @@
 2026-12-30 14:50:07,863 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-30 15:00:10,811 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.1s
 2026-12-30 15:10:13,782 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 15:14:47,038 INFO [logpush] pushed 312 log line(s) to logs/FilePicker.log (tirth0jain/filepicker@main) (46.8 KB) — commit a8dadf8
+2026-12-30 15:20:01,915 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 15:30:04,797 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 15:40:07,963 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 15:50:11,132 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 16:00:13,931 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 16:10:01,622 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
