@@ -1,5 +1,5 @@
 # FilePicker logs — rolling 3-day window, all copies merged, oldest first.
-# Last sync: 2026-12-30 07:44 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
+# Last sync: 2026-12-30 08:44 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
 # Times are local to the PC that wrote each line. Trace `ui heartbeat` lines are thinned to one per 10 min.
 # Full file: https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log
 2026-12-28 15:14:40,500 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.55 shared=False frozen=False pid=19328
@@ -370,3 +370,45 @@
 2026-12-30 12:50:06,001 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-30 13:00:08,834 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-30 13:10:11,392 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 13:14:42,514 INFO [logpush] pushed 263 log line(s) to logs/FilePicker.log (tirth0jain/filepicker@main) (41.9 KB) — commit 4deb748
+2026-12-30 13:20:14,250 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 13:30:01,897 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 13:39:59,936 INFO [filepicker] file ready: dc.pdf — queued for popup (1 waiting)
+2026-12-30 13:39:59,936 [filepicker-consumer] file ready: dc.pdf (queued, waiting=1)
+2026-12-30 13:39:59,943 INFO [ocr] reading dc.pdf …
+2026-12-30 13:39:59,974 INFO [filepicker] popup 2 for dc.pdf (0 more waiting)
+2026-12-30 13:39:59,974 [MainThread] poll: picked dc.pdf from the popup queue (loop tick 12435.890)
+2026-12-30 13:39:59,974 [MainThread] popup 2 start: dc.pdf (waiting=0)
+2026-12-30 13:39:59,990 INFO [filepicker] popup build: window (dc.pdf)
+2026-12-30 13:39:59,990 [MainThread] popup build: start (dc.pdf)
+2026-12-30 13:39:59,990 [MainThread] popup build: window created (dc.pdf)
+2026-12-30 13:40:00,165 INFO [filepicker] popup build: form ready (dc.pdf)
+2026-12-30 13:40:00,165 [MainThread] popup build: form ready (dc.pdf)
+2026-12-30 13:40:00,279 INFO [filepicker] popup build: focus claimed (dc.pdf)
+2026-12-30 13:40:00,279 INFO [filepicker] popup build: preview ready (dc.pdf)
+2026-12-30 13:40:00,279 [MainThread] popup build: focus claimed (dc.pdf)
+2026-12-30 13:40:00,279 [MainThread] popup build: preview ready (dc.pdf)
+2026-12-30 13:40:00,298 INFO [filepicker] popup ready (dc.pdf)
+2026-12-30 13:40:00,298 [MainThread] popup ready (dc.pdf)
+2026-12-30 13:40:00,303 [MainThread] popup 2 constructed: dc.pdf; entering show()
+2026-12-30 13:40:00,303 [MainThread] popup show(): waiting for window (dc.pdf)
+2026-12-30 13:40:00,724 INFO [filepicker] popup window was not visible (state='withdrawn') — re-showing it
+2026-12-30 13:40:00,724 [MainThread] [filepicker] popup window was not visible (state='withdrawn') — re-showing it
+2026-12-30 13:40:01,214 INFO [filepicker] popup mapped: dc.pdf visible=True state='normal' foreground=True geometry=1180x820+210+0
+2026-12-30 13:40:01,214 [MainThread] [filepicker] popup mapped: dc.pdf visible=True state='normal' foreground=True geometry=1180x820+210+0
+2026-12-30 13:40:01,643 INFO [config] live config fetched via GitHub API (sha=c4aca92)
+2026-12-30 13:40:04,498 INFO [ocr] dc.pdf: company='Ruby Steel' client='COWTOWN INFOTECH SERVICES LIMITED' site='Lodha Sitalbaug' serial='795' goods='700729 -Glass(SQMT)'
+2026-12-30 13:40:04,498 INFO [ocr] dc.pdf: read in 4.5s, render 0.0s, image 0.29MB, mode=claude-cli, 492 tokens
+2026-12-30 13:40:04,641 INFO [filepicker] OCR applied for dc.pdf: FY 26-27; client 'COWTOWN INFOTECH SERVICES LIMITED' -> 'Cowtown Infotech Services Limited'; site 'Lodha Sitalbaug' -> 'Lodha Sital Baug'; materials ['Glass']
+2026-12-30 13:40:05,294 [MainThread] ui heartbeat: loop=yes popup_active=True waiting=0 poll_age=5.3s
+2026-12-30 13:40:09,186 INFO [filepicker] popup status: 2 for X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\dc.pdf open 9s — visible=True state='normal' foreground=True geometry=1180x820+210+0
+2026-12-30 13:40:09,186 [filepicker-ui-watchdog] popup status: X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\dc.pdf age=9s visible=True state='normal' fg=True geo=1180x820+210+0
+2026-12-30 13:40:09,477 [MainThread] popup release: dc.pdf
+2026-12-30 13:40:09,680 INFO [filepicker] popup 2 closed (dc.pdf)
+2026-12-30 13:40:09,680 [MainThread] popup 2 closed: dc.pdf (shown=True)
+2026-12-30 13:40:09,680 [MainThread] popup 2 show() returned: dc.pdf
+2026-12-30 13:40:09,680 [MainThread] popup show(): window closed (dc.pdf)
+2026-12-30 13:40:09,777 INFO [filepicker] Saved to 2 folder(s): X:\Sorted\Ruby Steel\Cowtown Infotech Services Limited\Lodha Sital Baug\DC\Submitted\RS-DC-26-27-795-Lodha Sital Baug-GL1.pdf, X:\Sorted\Ruby Steel\All DC\Submitted\RS-DC-26-27-795-Lodha Sital Baug-GL1.pdf
+2026-12-30 13:50:07,798 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 14:00:10,216 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 14:10:12,547 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
