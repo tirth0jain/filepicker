@@ -1,27 +1,7 @@
 # FilePicker logs — rolling 3-day window, all copies merged, oldest first.
-# Last sync: 2026-12-31 09:37 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
+# Last sync: 2026-12-31 10:37 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
 # Times are local to the PC that wrote each line. Trace `ui heartbeat` lines are thinned to one per 10 min.
 # Full file: https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log
-2026-12-28 15:14:40,500 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.55 shared=False frozen=False pid=19328
-2026-12-28 15:14:40,500 INFO [filepicker] start v0.6.55 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64
-2026-12-28 15:14:40,512 INFO [config] folded stale catalog spellings (see CATALOG_FOLDS)
-2026-12-28 15:14:40,807 INFO [filepicker] auto-start check: target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.1-f638f57-win64\FilePicker.exe"), shortcut=no, working=NO
-2026-12-28 15:14:40,807 INFO [startup] auto-start missing or stale — repairing (target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.1-f638f57-win64\FilePicker.exe"), shortcut=no, working=NO)
-2026-12-28 15:14:40,825 INFO [filepicker] OCR enabled — every delivery note is read on arrival (8 at once)
-2026-12-28 15:14:40,825 INFO [filepicker] OCR pool ready (provider=claude, model=claude-haiku, concurrent=8, thinking=off, token=yes)
-2026-12-28 15:14:40,833 INFO [filepicker] main loop starting — popup loop armed
-2026-12-28 15:14:40,887 INFO [filepicker] popup loop running (main loop started)
-2026-12-28 15:14:41,546 INFO [filepicker] Watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads…
-2026-12-28 15:14:41,546 INFO [filepicker] tray icon ready in 719 ms
-2026-12-28 15:14:41,546 INFO [filepicker] watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads (attempt 1)
-2026-12-28 15:14:42,428 INFO [startup] the Startup shortcut C:\Users\Manish\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\FilePicker.lnk exists but cannot be read back (the file has no target in it (PowerShell said 'D:\\1 SCANNER\\Users\\Desktop\\FilePicker-0.6.55-2619898-win64\\FilePicker.exe')) — Windows may ignore it; the Run key still starts the app
-2026-12-28 15:14:43,226 INFO [filepicker] auto-start OK — FilePicker will launch at Windows login
-2026-12-28 15:14:43,226 INFO [startup] auto-start repaired (target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe"), shortcut=unreadable, working=yes)
-2026-12-28 15:16:19,878 INFO [filepicker] file ready: RS-DC-26-27-1.pdf — queued for popup (1 waiting)
-2026-12-28 15:16:19,881 INFO [ocr] reading RS-DC-26-27-1.pdf …
-2026-12-28 15:16:26,763 INFO [ocr] RS-DC-26-27-1.pdf: company='Ruby Steel' client='COWTOWN INFOTECH SERVICES LIMITED' site='Lodha Regalia Tower 2' serial='1' goods='731814- Anchor Fastner, 721030- GI SHEET (NOS)'
-2026-12-28 15:16:26,763 INFO [ocr] RS-DC-26-27-1.pdf: read in 4.5s, render 2.4s, image 0.28MB, mode=claude-cli, 670 tokens
-2026-12-28 15:44:51,414 INFO [filepicker] update v0.6.56-2ce5e49 downloaded; will install once all files are processed
 2026-12-29 10:18:51,710 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.55 shared=False frozen=False pid=14056
 2026-12-29 10:18:51,724 INFO [filepicker] start v0.6.55 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=C:\WINDOWS\system32
 2026-12-29 10:18:51,738 INFO [filepicker] took over from an unresponsive FilePicker (pid=19328, heartbeat 56788.0s ago)
@@ -506,3 +486,10 @@
 2026-12-31 14:40:13,081 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-31 14:50:01,315 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-31 15:00:04,302 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-31 15:07:48,290 INFO [logpush] pushed 399 log line(s) to logs/FilePicker.log (tirth0jain/filepicker@main) (56.7 KB) — commit 045631a
+2026-12-31 15:10:07,176 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-31 15:20:10,098 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-31 15:30:13,300 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-31 15:40:00,902 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-31 15:50:03,749 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-31 16:00:06,774 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
