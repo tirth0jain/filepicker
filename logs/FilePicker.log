@@ -1,5 +1,5 @@
 # FilePicker logs — rolling 3-day window, all copies merged, oldest first.
-# Last sync: 2026-12-30 12:44 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
+# Last sync: 2026-12-31 04:37 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
 # Times are local to the PC that wrote each line. Trace `ui heartbeat` lines are thinned to one per 10 min.
 # Full file: https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log
 2026-12-28 15:14:40,500 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.55 shared=False frozen=False pid=19328
@@ -440,3 +440,34 @@
 2026-12-30 17:50:01,132 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-30 18:00:03,918 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-30 18:10:06,902 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 18:14:53,632 INFO [logpush] pushed 333 log line(s) to logs/FilePicker.log (tirth0jain/filepicker@main) (49.1 KB) — commit 903293f
+2026-12-30 18:20:10,641 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-31 10:06:31,211 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.60 shared=False frozen=False pid=13912
+2026-12-31 10:06:31,213 [MainThread] === start v0.6.60 pid=13912 log=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log shared=False ===
+2026-12-31 10:06:31,259 INFO [filepicker] popup trace log: D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.trace.log
+2026-12-31 10:06:31,259 INFO [filepicker] start v0.6.60 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=C:\WINDOWS\system32
+2026-12-31 10:06:31,291 INFO [filepicker] took over from an unresponsive FilePicker (pid=14176, heartbeat 56459.7s ago)
+2026-12-31 10:06:31,291 [MainThread] takeover from pid=14176 age=56459.7s
+2026-12-31 10:06:31,661 INFO [filepicker] auto-start OK — FilePicker will launch at Windows login
+2026-12-31 10:06:31,661 INFO [filepicker] auto-start check: target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe"), shortcut=unreadable, working=yes
+2026-12-31 10:06:34,601 INFO [filepicker] OCR enabled — every delivery note is read on arrival (8 at once)
+2026-12-31 10:06:34,601 INFO [filepicker] OCR pool ready (provider=claude, model=claude-haiku, concurrent=8, thinking=off, token=yes)
+2026-12-31 10:06:34,605 INFO [filepicker] Watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads…
+2026-12-31 10:06:34,607 INFO [filepicker] watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads (attempt 1)
+2026-12-31 10:06:34,607 INFO [logpush] hourly log push armed — logs/FilePicker.log (tirth0jain/filepicker@main) (last 3 days; first push in 60s, then every 60 min)
+2026-12-31 10:06:34,607 [MainThread] logpush armed: logs/FilePicker.log (tirth0jain/filepicker@main)
+2026-12-31 10:06:34,611 INFO [filepicker] main loop starting — popup loop armed
+2026-12-31 10:06:34,611 [MainThread] main loop starting
+2026-12-31 10:06:34,654 INFO [filepicker] tray icon ready in 47 ms
+2026-12-31 10:06:34,661 INFO [filepicker] popup loop running (main loop started)
+2026-12-31 10:06:34,661 [MainThread] popup loop running (first poll)
+2026-12-31 10:06:35,006 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.60 shared=False frozen=False pid=15312
+2026-12-31 10:06:35,008 INFO [filepicker] popup trace log: D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.trace.log
+2026-12-31 10:06:35,008 INFO [filepicker] start v0.6.60 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64
+2026-12-31 10:06:35,008 [MainThread] === start v0.6.60 pid=15312 log=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log shared=False ===
+2026-12-31 10:06:35,010 INFO [filepicker] another FilePicker is already running (pid=13912, heartbeat 3.7s ago) — asked it to bring its popup to the front; this launch exits
+2026-12-31 10:06:35,010 [MainThread] second launch: live pid=13912 age=3.7s woke=True; exiting
+2026-12-31 10:06:35,411 INFO [filepicker] no popup is open to raise (waiting files: 0)
+2026-12-31 10:06:35,411 INFO [filepicker] wake request (0.4s old) from a second launch — bringing the popup to the front
+2026-12-31 10:06:35,411 [MainThread] wake request (0.4s old): popup_open=False building=None waiting=0
+2026-12-31 10:06:49,722 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
