@@ -1,24 +1,7 @@
 # FilePicker logs — rolling 3-day window, all copies merged, oldest first.
-# Last sync: 2027-01-01 07:18 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
+# Last sync: 2027-01-01 08:18 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
 # Times are local to the PC that wrote each line. Trace `ui heartbeat` lines are thinned to one per 10 min.
 # Full file: https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log
-2026-12-29 13:32:37,381 INFO [filepicker] Already up to date.
-2026-12-29 13:33:06,106 INFO [filepicker] file ready: RS-DC-26-27-2.pdf — queued for popup (1 waiting)
-2026-12-29 13:33:06,109 INFO [ocr] reading RS-DC-26-27-2.pdf …
-2026-12-29 13:33:06,140 INFO [filepicker] popup 1 for RS-DC-26-27-2.pdf (0 more waiting)
-2026-12-29 13:33:06,151 INFO [filepicker] popup build: window (RS-DC-26-27-2.pdf)
-2026-12-29 13:33:06,590 INFO [filepicker] popup build: form ready (RS-DC-26-27-2.pdf)
-2026-12-29 13:33:06,728 INFO [filepicker] popup build: focus claimed (RS-DC-26-27-2.pdf)
-2026-12-29 13:33:06,728 INFO [filepicker] popup build: preview ready (RS-DC-26-27-2.pdf)
-2026-12-29 13:33:06,742 INFO [filepicker] popup ready (RS-DC-26-27-2.pdf)
-2026-12-29 13:33:07,389 INFO [filepicker] popup mapped: RS-DC-26-27-2.pdf visible=True state='normal' foreground=True geometry=1180x820+210+0
-2026-12-29 13:33:07,737 INFO [config] live config fetched via GitHub API (sha=c4aca92)
-2026-12-29 13:33:11,930 INFO [ocr] RS-DC-26-27-2.pdf: company='RUBY STEEL' client='RAYMOND REALTY LIMITED' site='RAYMOND PRIMIUM T-B' serial='2' goods='Consumable Goods - 18%'
-2026-12-29 13:33:11,930 INFO [ocr] RS-DC-26-27-2.pdf: read in 5.6s, render 0.2s, image 0.26MB, mode=claude-cli, 461 tokens
-2026-12-29 13:33:12,060 INFO [filepicker] OCR applied for RS-DC-26-27-2.pdf: FY 26-27; site 'RAYMOND PRIMIUM T-B' mapped to 'Raymond Premium'; client 'RAYMOND REALTY LIMITED' -> 'Raymond Limited'; materials ['Consumables']
-2026-12-29 13:33:15,507 INFO [filepicker] popup status: 1 for X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\RS-DC-26-27-2.pdf open 9s — visible=True state='normal' foreground=True geometry=1180x820+210+0
-2026-12-29 13:33:33,428 INFO [filepicker] Skipped — file left untouched in watch folder.
-2026-12-29 13:33:33,444 INFO [filepicker] popup 1 closed (RS-DC-26-27-2.pdf)
 2026-12-29 13:50:07,754 INFO [filepicker] update v0.6.59-23c6d07 downloaded; will install once all files are processed
 2026-12-29 13:50:10,852 INFO [filepicker] idle; installing update v0.6.59-23c6d07…
 2026-12-29 13:50:21,498 INFO [filepicker] WATCHDOG: UI thread has not ticked for 12s — popup loop=running, popup_active=False, files waiting=0, building=None
@@ -470,3 +453,10 @@
 2027-01-01 12:47:27,293 INFO [filepicker] wake request (0.3s old) from a second launch — bringing the popup to the front
 2027-01-01 12:47:27,293 [MainThread] wake request (0.3s old): popup_open=False building=None waiting=0
 2027-01-01 12:47:40,815 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.1s
+2027-01-01 12:48:28,415 INFO [logpush] pushed 393 log line(s) to logs/FilePicker.log (tirth0jain/filepicker@main) (52.1 KB) — commit f1e569e
+2027-01-01 12:50:11,516 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-01 13:00:14,060 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-01 13:10:01,171 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-01 13:20:03,304 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-01 13:30:05,556 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-01 13:40:07,746 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
