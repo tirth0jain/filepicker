@@ -1,15 +1,8 @@
 # FilePicker logs — rolling 3-day window, all copies merged, oldest first.
-# Last sync: 2027-01-01 09:18 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
+# Last sync: 2027-01-01 10:18 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
 # Times are local to the PC that wrote each line. Trace `ui heartbeat` lines are thinned to one per 10 min.
 # Full file: https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log
-2026-12-29 14:48:32,649 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-29 14:50:03,075 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-29 15:00:05,874 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-29 15:10:08,960 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-29 15:18:12,053 INFO [logpush] pushed 147 log line(s) to logs/FilePicker.log (tirth0jain/filepicker@main) (28.4 KB) — commit cc902b2
-2026-12-29 15:20:12,079 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-29 15:30:14,849 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-29 15:40:02,130 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-29 15:48:49,672 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-29 15:50:05,046 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-29 16:00:08,083 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-29 16:10:10,680 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
@@ -325,3 +318,10 @@
 2027-01-01 14:20:01,578 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2027-01-01 14:30:04,031 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2027-01-01 14:40:06,280 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-01 14:48:32,536 INFO [logpush] pushed 323 log line(s) to logs/FilePicker.log (tirth0jain/filepicker@main) (36.7 KB) — commit 8d0d1c1
+2027-01-01 14:50:08,617 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-01 15:00:10,834 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-01 15:10:13,223 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-01 15:20:00,302 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-01 15:30:02,460 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-01 15:40:06,574 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
