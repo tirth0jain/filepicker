@@ -1,13 +1,7 @@
 # FilePicker logs — rolling 3-day window, all copies merged, oldest first.
-# Last sync: 2027-01-02 12:16 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
+# Last sync: 2027-01-02 12:56 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
 # Times are local to the PC that wrote each line. Trace `ui heartbeat` lines are thinned to one per 10 min.
 # Full file: https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log
-2026-12-30 17:46:45,097 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-30 17:50:01,132 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-30 18:00:03,918 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-30 18:10:06,902 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-30 18:14:53,632 INFO [logpush] pushed 333 log line(s) to logs/FilePicker.log (tirth0jain/filepicker@main) (49.1 KB) — commit 903293f
-2026-12-30 18:20:10,641 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-31 10:06:31,211 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.60 shared=False frozen=False pid=13912
 2026-12-31 10:06:31,213 [MainThread] === start v0.6.60 pid=13912 log=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log shared=False ===
 2026-12-31 10:06:31,259 INFO [filepicker] popup trace log: D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.trace.log
@@ -243,3 +237,36 @@
 2027-01-02 17:20:10,234 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.1s
 2027-01-02 17:30:13,487 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2027-01-02 17:40:01,432 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-02 17:46:36,922 INFO [logpush] pushed 241 log line(s) to logs/FilePicker.log (tirth0jain/filepicker@main) (27.7 KB) — commit 7a08a75
+2027-01-02 17:50:04,487 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-02 18:00:07,638 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-02 18:10:10,704 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-02 18:20:13,208 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-02 18:25:03,919 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.60 shared=False frozen=False pid=14432
+2027-01-02 18:25:03,945 INFO [filepicker] popup trace log: D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.trace.log
+2027-01-02 18:25:03,945 INFO [filepicker] start v0.6.60 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=C:\WINDOWS\system32
+2027-01-02 18:25:03,945 [MainThread] === start v0.6.60 pid=14432 log=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log shared=False ===
+2027-01-02 18:25:03,965 INFO [filepicker] took over from an unresponsive FilePicker (pid=13376, heartbeat 291.0s ago)
+2027-01-02 18:25:03,965 [MainThread] takeover from pid=13376 age=291.0s
+2027-01-02 18:25:04,498 INFO [filepicker] auto-start OK — FilePicker will launch at Windows login
+2027-01-02 18:25:04,498 INFO [filepicker] auto-start check: target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe"), shortcut=unreadable, working=yes
+2027-01-02 18:25:07,738 INFO [filepicker] OCR enabled — every delivery note is read on arrival (8 at once)
+2027-01-02 18:25:07,738 INFO [filepicker] OCR pool ready (provider=claude, model=claude-haiku, concurrent=8, thinking=off, token=yes)
+2027-01-02 18:25:07,772 INFO [logpush] hourly log push armed — logs/FilePicker.log (tirth0jain/filepicker@main) (last 3 days; first push in 60s, then every 60 min)
+2027-01-02 18:25:07,772 [MainThread] logpush armed: logs/FilePicker.log (tirth0jain/filepicker@main)
+2027-01-02 18:25:07,788 INFO [filepicker] main loop starting — popup loop armed
+2027-01-02 18:25:07,797 [MainThread] main loop starting
+2027-01-02 18:25:07,882 INFO [filepicker] popup loop running (main loop started)
+2027-01-02 18:25:07,882 [MainThread] popup loop running (first poll)
+2027-01-02 18:25:07,918 INFO [filepicker] Watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads…
+2027-01-02 18:25:07,918 INFO [filepicker] watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads (attempt 1)
+2027-01-02 18:25:07,930 INFO [filepicker] tray icon ready in 140 ms
+2027-01-02 18:25:09,585 INFO [filepicker] another FilePicker is already running (pid=14432, heartbeat 0.3s ago) — asked it to bring its popup to the front; this launch exits
+2027-01-02 18:25:09,585 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.60 shared=False frozen=False pid=16072
+2027-01-02 18:25:09,585 INFO [filepicker] popup trace log: D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.trace.log
+2027-01-02 18:25:09,585 INFO [filepicker] start v0.6.60 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64
+2027-01-02 18:25:09,585 [MainThread] === start v0.6.60 pid=16072 log=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log shared=False ===
+2027-01-02 18:25:09,585 [MainThread] second launch: live pid=14432 age=0.3s woke=True; exiting
+2027-01-02 18:25:10,121 INFO [filepicker] no popup is open to raise (waiting files: 0)
+2027-01-02 18:25:10,121 INFO [filepicker] wake request (0.5s old) from a second launch — bringing the popup to the front
+2027-01-02 18:25:10,121 [MainThread] wake request (0.5s old): popup_open=False building=None waiting=0
