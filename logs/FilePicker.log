@@ -1,82 +1,8 @@
 # FilePicker logs — rolling 3-day window, all copies merged, oldest first.
-# Last sync: 2027-01-02 04:16 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
+# Last sync: 2027-01-02 05:16 UTC · FilePicker 0.6.60 · sources: FilePicker.log + FilePicker.trace.log
 # Times are local to the PC that wrote each line. Trace `ui heartbeat` lines are thinned to one per 10 min.
 # Full file: https://raw.githubusercontent.com/tirth0jain/filepicker/main/logs/FilePicker.log
-2026-12-30 10:13:30,481 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.60 shared=False frozen=False pid=14176
-2026-12-30 10:13:30,494 [MainThread] === start v0.6.60 pid=14176 log=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log shared=False ===
-2026-12-30 10:13:30,526 INFO [filepicker] popup trace log: D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.trace.log
-2026-12-30 10:13:30,526 INFO [filepicker] start v0.6.60 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=C:\WINDOWS\system32
-2026-12-30 10:13:30,548 INFO [filepicker] took over from an unresponsive FilePicker (pid=15696, heartbeat 56216.2s ago)
-2026-12-30 10:13:30,548 [MainThread] takeover from pid=15696 age=56216.2s
-2026-12-30 10:13:31,011 INFO [filepicker] auto-start check: target=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe, run-key=yes ("D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.exe"), shortcut=unreadable, working=yes
-2026-12-30 10:13:31,012 INFO [filepicker] auto-start OK — FilePicker will launch at Windows login
-2026-12-30 10:13:34,102 INFO [filepicker] OCR enabled — every delivery note is read on arrival (8 at once)
-2026-12-30 10:13:34,102 INFO [filepicker] OCR pool ready (provider=claude, model=claude-haiku, concurrent=8, thinking=off, token=yes)
-2026-12-30 10:13:34,122 INFO [logpush] hourly log push armed — logs/FilePicker.log (tirth0jain/filepicker@main) (last 3 days; first push in 60s, then every 60 min)
-2026-12-30 10:13:34,122 [MainThread] logpush armed: logs/FilePicker.log (tirth0jain/filepicker@main)
-2026-12-30 10:13:34,123 INFO [filepicker] Watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads…
-2026-12-30 10:13:34,123 INFO [filepicker] watching X:/Manish-D/1 SCANNER/1--RUBY STEEL/5- DELIVERY CHALLAN FILE/tally-dc-source for completed downloads (attempt 1)
-2026-12-30 10:13:34,129 INFO [filepicker] main loop starting — popup loop armed
-2026-12-30 10:13:34,129 [MainThread] main loop starting
-2026-12-30 10:13:34,169 INFO [filepicker] popup loop running (main loop started)
-2026-12-30 10:13:34,172 INFO [filepicker] tray icon ready in 47 ms
-2026-12-30 10:13:34,172 [MainThread] popup loop running (first poll)
-2026-12-30 10:13:37,326 INFO [filepicker] logging to D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log v0.6.60 shared=False frozen=False pid=15588
-2026-12-30 10:13:37,326 INFO [filepicker] popup trace log: D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.trace.log
-2026-12-30 10:13:37,326 INFO [filepicker] start v0.6.60 args=[] exe=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\python.exe cwd=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64
-2026-12-30 10:13:37,326 [MainThread] === start v0.6.60 pid=15588 log=D:\1 SCANNER\Users\Desktop\FilePicker-0.6.55-2619898-win64\FilePicker.log shared=False ===
-2026-12-30 10:13:37,329 INFO [filepicker] another FilePicker is already running (pid=14176, heartbeat 0.2s ago) — asked it to bring its popup to the front; this launch exits
-2026-12-30 10:13:37,329 [MainThread] second launch: live pid=14176 age=0.2s woke=True; exiting
-2026-12-30 10:13:37,957 INFO [filepicker] no popup is open to raise (waiting files: 0)
-2026-12-30 10:13:37,957 INFO [filepicker] wake request (0.6s old) from a second launch — bringing the popup to the front
-2026-12-30 10:13:37,957 [MainThread] wake request (0.6s old): popup_open=False building=None waiting=0
-2026-12-30 10:13:49,257 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-30 10:14:36,511 INFO [logpush] pushed 200 log line(s) to logs/FilePicker.log (tirth0jain/filepicker@main) (34.6 KB) — commit 8258d99
-2026-12-30 10:20:06,255 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-30 10:27:29,396 INFO [filepicker] file ready: de.pdf — queued for popup (1 waiting)
-2026-12-30 10:27:29,396 INFO [ocr] reading de.pdf …
-2026-12-30 10:27:29,396 [filepicker-consumer] file ready: de.pdf (queued, waiting=1)
-2026-12-30 10:27:29,433 INFO [filepicker] popup 1 for de.pdf (0 more waiting)
-2026-12-30 10:27:29,433 [MainThread] poll: picked de.pdf from the popup queue (loop tick 885.343)
-2026-12-30 10:27:29,433 [MainThread] popup 1 start: de.pdf (waiting=0)
-2026-12-30 10:27:29,442 INFO [filepicker] popup build: window (de.pdf)
-2026-12-30 10:27:29,442 [MainThread] popup build: start (de.pdf)
-2026-12-30 10:27:29,442 [MainThread] popup build: window created (de.pdf)
-2026-12-30 10:27:30,288 INFO [filepicker] popup build: form ready (de.pdf)
-2026-12-30 10:27:30,288 [MainThread] popup build: form ready (de.pdf)
-2026-12-30 10:27:30,482 INFO [filepicker] popup build: preview ready (de.pdf)
-2026-12-30 10:27:30,482 [MainThread] popup build: preview ready (de.pdf)
-2026-12-30 10:27:30,484 INFO [filepicker] popup build: focus claimed (de.pdf)
-2026-12-30 10:27:30,484 [MainThread] popup build: focus claimed (de.pdf)
-2026-12-30 10:27:30,506 INFO [filepicker] popup ready (de.pdf)
-2026-12-30 10:27:30,506 [MainThread] popup 1 constructed: de.pdf; entering show()
-2026-12-30 10:27:30,506 [MainThread] popup ready (de.pdf)
-2026-12-30 10:27:30,506 [MainThread] popup show(): waiting for window (de.pdf)
-2026-12-30 10:27:31,089 INFO [filepicker] popup mapped: de.pdf visible=True state='normal' foreground=True geometry=1180x820+210+0
-2026-12-30 10:27:31,089 [MainThread] [filepicker] popup mapped: de.pdf visible=True state='normal' foreground=True geometry=1180x820+210+0
-2026-12-30 10:27:31,371 INFO [config] live config fetched via GitHub API (sha=c4aca92)
-2026-12-30 10:27:35,877 INFO [ocr] de.pdf: company='Ruby Steel' client='Cowtown Infotech Services Limited' site='Lodha Ruparel SOSF' serial='794' goods='760421 -Aluminium Profile (Mtr)'
-2026-12-30 10:27:35,877 INFO [ocr] de.pdf: read in 5.8s, render 0.7s, image 0.28MB, mode=claude-cli, 456 tokens
-2026-12-30 10:27:36,032 INFO [filepicker] OCR applied for de.pdf: FY 26-27; materials ['Aluminium']
-2026-12-30 10:27:39,381 INFO [filepicker] popup status: 1 for X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\de.pdf open 10s — visible=True state='normal' foreground=True geometry=1180x820+210+0
-2026-12-30 10:27:39,381 [filepicker-ui-watchdog] popup status: X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\de.pdf age=10s visible=True state='normal' fg=True geo=1180x820+210+0
-2026-12-30 10:27:42,395 [filepicker-ui-watchdog] popup status: X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\de.pdf age=13s visible=True state='normal' fg=True geo=1180x820+210+0
-2026-12-30 10:27:45,406 [filepicker-ui-watchdog] popup status: X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\de.pdf age=16s visible=True state='normal' fg=True geo=1180x820+210+0
-2026-12-30 10:27:48,417 [filepicker-ui-watchdog] popup status: X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\de.pdf age=19s visible=True state='normal' fg=True geo=1180x820+210+0
-2026-12-30 10:27:51,431 [filepicker-ui-watchdog] popup status: X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\de.pdf age=22s visible=True state='normal' fg=True geo=1180x820+210+0
-2026-12-30 10:27:54,431 [filepicker-ui-watchdog] popup status: X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\de.pdf age=25s visible=True state='normal' fg=True geo=1180x820+210+0
-2026-12-30 10:27:57,441 [filepicker-ui-watchdog] popup status: X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\de.pdf age=28s visible=True state='normal' fg=True geo=1180x820+210+0
-2026-12-30 10:28:00,453 INFO [filepicker] popup status: 1 for X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\de.pdf open 31s — visible=True state='normal' foreground=True geometry=1180x820+210+0
-2026-12-30 10:28:00,453 [filepicker-ui-watchdog] popup status: X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\de.pdf age=31s visible=True state='normal' fg=True geo=1180x820+210+0
-2026-12-30 10:28:03,457 [filepicker-ui-watchdog] popup status: X:\Manish-D\1 SCANNER\1--RUBY STEEL\5- DELIVERY CHALLAN FILE\tally-dc-source\de.pdf age=34s visible=True state='normal' fg=True geo=1180x820+210+0
-2026-12-30 10:28:04,983 [MainThread] popup release: de.pdf
-2026-12-30 10:28:05,183 INFO [filepicker] popup 1 closed (de.pdf)
-2026-12-30 10:28:05,183 [MainThread] popup 1 closed: de.pdf (shown=True)
-2026-12-30 10:28:05,183 [MainThread] popup 1 show() returned: de.pdf
-2026-12-30 10:28:05,183 [MainThread] popup show(): window closed (de.pdf)
-2026-12-30 10:28:05,318 INFO [filepicker] Saved to 2 folder(s): X:\Sorted\Ruby Steel\Cowtown Infotech Services Limited\Lodha Kandivali (SOSF)\DC\Submitted\RS-DC-26-27-794-Lodha Kandivali (SOSF)-AL1.pdf, X:\Sorted\Ruby Steel\All DC\Submitted\RS-DC-26-27-794-Lodha Kandivali (SOSF)-AL1.pdf
-2026-12-30 10:30:10,308 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
-2026-12-30 10:40:13,352 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2026-12-30 10:46:29,970 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-30 10:50:00,911 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-30 11:00:03,816 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
 2026-12-30 11:10:06,906 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
@@ -345,3 +271,10 @@
 2027-01-02 09:45:18,173 INFO [filepicker] wake request (0.1s old) from a second launch — bringing the popup to the front
 2027-01-02 09:45:18,173 [MainThread] wake request (0.1s old): popup_open=False building=None waiting=0
 2027-01-02 09:45:30,956 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-02 09:46:19,328 INFO [logpush] pushed 343 log line(s) to logs/FilePicker.log (tirth0jain/filepicker@main) (39.4 KB) — commit 738f0a1
+2027-01-02 09:50:02,306 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-02 10:00:05,431 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-02 10:10:08,555 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-02 10:20:11,655 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-02 10:30:14,604 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
+2027-01-02 10:40:02,084 [MainThread] ui heartbeat: loop=yes popup_active=False waiting=0 poll_age=0.0s
